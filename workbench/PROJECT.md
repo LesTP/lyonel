@@ -31,6 +31,8 @@ The developer/artist experimenting with geometric abstraction aesthetics. The pr
 - [deferred] A/B toggle (compare current output to original)
 - [deferred] Keyboard shortcuts for stage tabs
 - [deferred] Recent files list
+- [deferred, post-MVP] Palette runtime API — register, modify, delete palettes at runtime; color-science-aware transformations (gamut-bounded, perceptually uniform in OKLCH). Reference: [meodai/skill.color-expert](https://github.com/meodai/skill.color-expert) for color science guidance.
+- [deferred, post-MVP] Palette editor panel — full UI for creating/editing palettes with color pickers, persistence to palette library file
 
 ### Exclusions
 - No video or webcam input — static images only
