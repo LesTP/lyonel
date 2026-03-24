@@ -101,3 +101,30 @@ def oklch_to_oklab(lch: np.ndarray) -> np.ndarray:
 
     lab = np.stack([L, a, b], axis=-1)
     return lab.reshape(shape)
+
+
+# --- Chroma compression ---
+
+def compress_chroma(
+    lch: np.ndarray, threshold: float, ratio: float, ceiling: float
+) -> np.ndarray:
+    """Apply chroma compression in OKLCH space. Returns modified OKLCH.
+
+    Colors with chroma below threshold pass through unchanged.
+    Above threshold, excess chroma is divided by ratio.
+    Final chroma is clamped to ceiling.
+    """
+    lch = np.asarray(lch, dtype=np.float64)
+    shape = lch.shape
+    flat = lch.reshape(-1, 3)
+
+    L = flat[:, 0]
+    C = flat[:, 1]
+    H = flat[:, 2]
+
+    excess = np.maximum(C - threshold, 0.0)
+    C_out = np.where(C <= threshold, C, threshold + excess / ratio)
+    C_out = np.minimum(C_out, ceiling)
+
+    result = np.stack([L, C_out, H], axis=-1)
+    return result.reshape(shape)

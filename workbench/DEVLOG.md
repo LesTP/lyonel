@@ -33,3 +33,12 @@ Implemented four conversion functions: `srgb_to_oklab()`, `oklab_to_srgb()`, `ok
 Also added `.gitignore` (excludes `__pycache__/`, `*.pyc`, `.pytest_cache/`).
 
 `test_color_science.py`: 16 tests — all pass. Covers: 5 reference value checks (white, black, red, green, blue), shape preservation for 1D batch and 2D image, output clamping, sRGB↔OKLAB roundtrip, OKLAB↔OKLCH roundtrip, full chain roundtrip (1D and 2D), chroma non-negativity, hue range, zero-chroma edge case.
+
+### Step 4: `color_science.py` — `compress_chroma()`
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `compress_chroma(lch, threshold, ratio, ceiling)`. Algorithm: chroma below threshold passes through unchanged; excess above threshold is divided by ratio; final chroma clamped to ceiling. L and H channels are preserved. Supports (N×3) and (H×W×3) shapes.
+
+7 new tests added to `test_color_science.py` (23 total, all pass). Covers: below-threshold passthrough, above-threshold compression with exact value check, ceiling enforcement, L/H preservation, zero-chroma edge case, threshold=0 compresses all, 2D shape preservation.

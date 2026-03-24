@@ -2,7 +2,7 @@
 module: workbench
 phase: 1
 phase_title: Color Science & Palettes Foundation
-step: 3 of 5
+step: 4 of 5
 mode: Code
 blocked: null
 regime: Build
@@ -27,7 +27,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 1 — Color Science & Palettes Foundation
-**Focus:** Step 3 complete — sRGB ↔ OKLAB ↔ OKLCH conversions implemented and tested. Next: Step 4 (compress_chroma)
+**Focus:** Step 4 complete — `compress_chroma()` implemented and tested. Next: Step 5 (nearest_palette_color + remap_colors)
 **Blocked/Broken:** Nothing
 
 ---

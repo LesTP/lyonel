@@ -3,7 +3,10 @@
 import numpy as np
 import pytest
 
-from color_science import srgb_to_oklab, oklab_to_srgb, oklab_to_oklch, oklch_to_oklab
+from color_science import (
+    srgb_to_oklab, oklab_to_srgb, oklab_to_oklch, oklch_to_oklab,
+    compress_chroma,
+)
 
 
 # Reference values from Björn Ottosson's OKLAB specification
@@ -98,3 +101,48 @@ class TestOklabOklch:
         assert lch[0, 1] == pytest.approx(0.0, abs=1e-15)
         recovered = oklch_to_oklab(lch)
         np.testing.assert_allclose(recovered, lab, atol=1e-15)
+
+
+class TestCompressChroma:
+    def test_below_threshold_unchanged(self):
+        lch = np.array([[0.5, 0.05, 1.0], [0.7, 0.08, 2.0]])
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
+        np.testing.assert_array_equal(result[:, 1], lch[:, 1])
+
+    def test_above_threshold_compressed(self):
+        lch = np.array([[0.5, 0.20, 1.0]])
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.30)
+        # excess = 0.10, compressed excess = 0.05, result = 0.10 + 0.05 = 0.15
+        assert result[0, 1] == pytest.approx(0.15)
+
+    def test_ceiling_enforced(self):
+        lch = np.array([
+            [0.5, 0.25, 1.0],
+            [0.6, 0.30, 2.0],
+            [0.7, 0.05, 0.5],
+        ])
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
+        assert (result[:, 1] <= 0.15).all()
+
+    def test_l_and_h_untouched(self):
+        lch = np.array([[0.5, 0.20, 1.5], [0.8, 0.05, -1.0]])
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
+        np.testing.assert_array_equal(result[:, 0], lch[:, 0])
+        np.testing.assert_array_equal(result[:, 2], lch[:, 2])
+
+    def test_zero_chroma_stays_zero(self):
+        lch = np.array([[0.5, 0.0, 1.0]])
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
+        assert result[0, 1] == 0.0
+
+    def test_threshold_zero_compresses_everything(self):
+        lch = np.array([[0.5, 0.06, 1.0], [0.5, 0.12, 2.0]])
+        result = compress_chroma(lch, threshold=0.0, ratio=3.0, ceiling=0.30)
+        # All chroma > 0 gets compressed: C_out = 0 + C/3
+        np.testing.assert_allclose(result[0, 1], 0.02)
+        np.testing.assert_allclose(result[1, 1], 0.04)
+
+    def test_shape_2d_preserved(self):
+        lch = np.random.rand(4, 4, 3) * 0.2
+        result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
+        assert result.shape == (4, 4, 3)
