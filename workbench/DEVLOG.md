@@ -22,3 +22,14 @@ Implemented 5 palettes (Feininger, Picasso Blue, Midcentury, Van Gogh, Rothko) w
 `test_palettes.py`: 8 tests — all pass. Covers: count, expected names, return types, KeyError on unknown, ≥3 colors per palette, all values in [0,1], copy semantics.
 
 Scope discussion: palette manipulation (runtime API, color-science-aware transforms, editor panel) deferred to post-MVP. Reference: [meodai/skill.color-expert](https://github.com/meodai/skill.color-expert) for color science guidance when that phase begins. Current `palettes.py` static API is the correct foundation — runtime additions layer on top without breaking existing contracts.
+
+### Step 3: `color_science.py` — sRGB ↔ OKLAB ↔ OKLCH conversions
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented four conversion functions: `srgb_to_oklab()`, `oklab_to_srgb()`, `oklab_to_oklch()`, `oklch_to_oklab()`. All support both (N×3) and (H×W×3) input shapes via reshape-flat-reshape pattern. sRGB transfer function uses standard IEC 61966-2-1 breakpoints. Matrices from Björn Ottosson's OKLAB spec. `oklab_to_srgb()` clamps output to [0,1].
+
+Also added `.gitignore` (excludes `__pycache__/`, `*.pyc`, `.pytest_cache/`).
+
+`test_color_science.py`: 16 tests — all pass. Covers: 5 reference value checks (white, black, red, green, blue), shape preservation for 1D batch and 2D image, output clamping, sRGB↔OKLAB roundtrip, OKLAB↔OKLCH roundtrip, full chain roundtrip (1D and 2D), chroma non-negativity, hue range, zero-chroma edge case.

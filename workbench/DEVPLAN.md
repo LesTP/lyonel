@@ -2,7 +2,7 @@
 module: workbench
 phase: 1
 phase_title: Color Science & Palettes Foundation
-step: 2 of 5
+step: 3 of 5
 mode: Code
 blocked: null
 regime: Build
@@ -27,7 +27,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 1 — Color Science & Palettes Foundation
-**Focus:** Step 2 complete — `palettes.py` implemented and tested. Next: Step 3 (sRGB ↔ OKLAB ↔ OKLCH conversions)
+**Focus:** Step 3 complete — sRGB ↔ OKLAB ↔ OKLCH conversions implemented and tested. Next: Step 4 (compress_chroma)
 **Blocked/Broken:** Nothing
 
 ---
