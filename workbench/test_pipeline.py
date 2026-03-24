@@ -253,6 +253,85 @@ class TestStage0Segmentation:
         assert viz.height() == 64
 
 
+class TestIntegration:
+    def _make_test_image(self, h=64, w=64):
+        import numpy as np
+        img = np.zeros((h, w, 3), dtype=np.uint8)
+        img[:h // 2, :, 0] = 200
+        img[h // 2:, :, 2] = 200
+        return img
+
+    def _default_params(self):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        return p
+
+    def test_get_visualization_all_stages(self, qapp):
+        from PySide6.QtGui import QImage
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        pipe.set_parameters(self._default_params())
+        pipe.process()
+        for stage in range(4):
+            viz = pipe.get_visualization(stage)
+            assert isinstance(viz, QImage), f"Stage {stage} viz is not QImage"
+            assert viz.width() == 64
+            assert viz.height() == 64
+
+    def test_second_process_returns_empty(self, qapp):
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        pipe.set_parameters(self._default_params())
+        results1 = pipe.process()
+        assert len(results1) == 4
+        results2 = pipe.process()
+        assert len(results2) == 0
+
+    def test_param_change_invalidates_correctly(self, qapp):
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        pipe.set_parameters(self._default_params())
+        pipe.process()
+        assert all(c is not None for c in pipe._cache)
+
+        p2 = self._default_params()
+        p2.epsilon = 8.0  # stage 1
+        pipe.set_parameters(p2)
+        assert pipe._cache[0] is not None
+        assert pipe._cache[1] is None
+        assert pipe._cache[2] is None
+        assert pipe._cache[3] is None
+
+        results = pipe.process()
+        assert len(results) == 3
+        stages_run = [r.stage_index for r in results]
+        assert stages_run == [1, 2, 3]
+
+    def test_prerequisite_auto_run(self, qapp):
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        pipe.set_parameters(self._default_params())
+        results = pipe.process(from_stage=2)
+        assert all(c is not None for c in pipe._cache)
+        stage_indices = [r.stage_index for r in results]
+        assert 2 in stage_indices
+        assert 3 in stage_indices
+
+    def test_all_color_modes_produce_output(self, qapp):
+        from PySide6.QtGui import QImage
+        for mode in ["Full Palette", "Two-Color", "Three-Color", "B&W Values"]:
+            pipe = Pipeline()
+            pipe.set_image(self._make_test_image())
+            p = self._default_params()
+            p.color_mode = mode
+            pipe.set_parameters(p)
+            results = pipe.process()
+            final = results[-1]
+            assert final.stage_index == 3
+            assert isinstance(final.data, QImage), f"{mode} did not produce QImage"
+
+
 class TestStage3Render:
     def _make_test_image(self, h=64, w=64):
         import numpy as np

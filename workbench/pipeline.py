@@ -160,6 +160,13 @@ class Pipeline:
         if self._image is None:
             raise ValueError("No image set — call set_image() first")
 
+        # Auto-run missing prerequisite stages
+        if from_stage > 0:
+            for i in range(from_stage):
+                if self._cache[i] is None:
+                    result = self._run_stage(i)
+                    self._cache[i] = result
+
         results = []
         for stage in range(from_stage, NUM_STAGES):
             if self._cache[stage] is not None:

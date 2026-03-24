@@ -2,7 +2,7 @@
 module: workbench
 phase: 2
 phase_title: Pipeline
-step: 6 of 7
+step: 7 of 7
 mode: Code
 blocked: null
 regime: Build

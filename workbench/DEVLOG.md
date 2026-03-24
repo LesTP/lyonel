@@ -118,3 +118,12 @@ Implemented `_stage2_color_remapping()` with four modes: Full Palette (delegates
 Implemented `_stage3_render()`: optionally applies `compress_chroma()` from `color_science.py` to polygon colors in OKLCH space (controlled by `chroma_enable`), then renders final output via QPainter — fills background with `background_color`, draws each polygon filled with its `color_rgb`, draws edges with `edge_color` at `edge_thickness` (skipped when thickness=0). Stage 3 data and visualization are the same QImage object. All 4 pipeline stages now implemented.
 
 5 new tests added to `test_pipeline.py` (40 total, all pass). Covers: output is QImage with correct dimensions, chroma disable skips compression, edge thickness=0 no edges, full end-to-end (image in → 4 StageResults → QImage out), cached stage reuse (changing stage 3 param only re-runs stage 3).
+
+### Step 7: Integration test + `get_visualization()` + prerequisite guard
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added prerequisite auto-run to `process()`: when `process(from_stage=N)` is called with N>0 and stages 0..N-1 are not cached, they are automatically computed first (review finding #3). Uses direct `_run_stage()` calls rather than recursive `process()` to avoid running stages beyond the prerequisite range.
+
+5 new integration tests added to `test_pipeline.py` (45 total, all pass). Covers: `get_visualization()` returns QImage for all 4 stages after full process, second `process()` call returns empty list (cache reuse, review finding #4), parameter change invalidates correctly and only re-runs affected stages, prerequisite auto-run when calling `process(from_stage=2)` without cached prerequisites, all 4 color modes produce valid QImage output.
