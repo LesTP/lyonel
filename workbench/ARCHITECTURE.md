@@ -193,6 +193,14 @@ Decision: No internal module boundaries. Five Python files: main, pipeline, colo
 Rationale: Pipeline stages share data structures and are tightly coupled. Separate ARCH files would add ceremony without benefit. The pipeline code is still separable from the UI by file boundary.
 Revisit if: The workbench grows to support video input or GPU rendering, warranting a second module.
 
+## Implementation Sequence
+
+| Phase | Files | Status |
+|-------|-------|--------|
+| 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **In progress** |
+| 2 — Pipeline | `pipeline.py` | Planned |
+| 3 — UI | `widgets.py`, `main.py` | Planned |
+
 ## Extension Points
 
 - **Video source** — add a capture loop feeding frames to `Pipeline.process()`. The API is already frame-based.
