@@ -2,7 +2,7 @@
 
 from dataclasses import fields
 
-from pipeline import Parameters, PolygonData, StageResult
+from pipeline import Parameters, Pipeline, PolygonData, StageResult
 
 
 class TestPolygonData:
@@ -96,3 +96,94 @@ class TestParameters:
         p2 = Parameters()
         assert p1.two_color_a is not p2.two_color_a or p1.two_color_a == p2.two_color_a
         assert p1.edge_color == p2.edge_color
+
+
+class TestPipelineSetImage:
+    def test_stores_image(self):
+        import numpy as np
+        pipe = Pipeline()
+        img = np.zeros((10, 10, 3), dtype=np.uint8)
+        pipe.set_image(img)
+        assert pipe._image is img
+
+    def test_clears_all_caches(self):
+        import numpy as np
+        pipe = Pipeline()
+        # Manually populate caches to verify they get cleared
+        for i in range(4):
+            pipe._cache[i] = StageResult(i, None, None, 0.0)
+        img = np.zeros((10, 10, 3), dtype=np.uint8)
+        pipe.set_image(img)
+        assert all(c is None for c in pipe._cache)
+
+
+class TestPipelineSetParameters:
+    def test_returns_neg1_when_nothing_changed(self):
+        pipe = Pipeline()
+        p = Parameters()
+        result = pipe.set_parameters(p)
+        assert result == -1
+
+    def test_returns_stage0_for_segmentation_change(self):
+        pipe = Pipeline()
+        p = Parameters()
+        p.slic_segments = 500
+        result = pipe.set_parameters(p)
+        assert result == 0
+
+    def test_returns_stage2_for_color_change(self):
+        pipe = Pipeline()
+        p = Parameters()
+        p.palette = "Rothko"
+        result = pipe.set_parameters(p)
+        assert result == 2
+
+    def test_returns_lowest_stage_when_multiple_change(self):
+        pipe = Pipeline()
+        p = Parameters()
+        p.palette = "Rothko"        # stage 2
+        p.slic_segments = 500       # stage 0
+        result = pipe.set_parameters(p)
+        assert result == 0
+
+    def test_downstream_invalidation(self):
+        pipe = Pipeline()
+        # Populate all caches
+        for i in range(4):
+            pipe._cache[i] = StageResult(i, None, None, 0.0)
+        p = Parameters()
+        p.epsilon = 5.0  # stage 1
+        pipe.set_parameters(p)
+        # Stage 0 should remain cached
+        assert pipe._cache[0] is not None
+        # Stages 1, 2, 3 should be invalidated
+        assert pipe._cache[1] is None
+        assert pipe._cache[2] is None
+        assert pipe._cache[3] is None
+
+    def test_no_invalidation_when_nothing_changed(self):
+        pipe = Pipeline()
+        for i in range(4):
+            pipe._cache[i] = StageResult(i, None, None, 0.0)
+        p = Parameters()
+        pipe.set_parameters(p)
+        # All caches should remain
+        assert all(c is not None for c in pipe._cache)
+
+
+class TestPipelineGetVisualization:
+    def test_returns_none_before_processing(self):
+        pipe = Pipeline()
+        assert pipe.get_visualization(0) is None
+        assert pipe.get_visualization(3) is None
+
+    def test_returns_visualization_from_cache(self):
+        pipe = Pipeline()
+        sentinel = object()
+        pipe._cache[2] = StageResult(2, None, sentinel, 0.0)
+        assert pipe.get_visualization(2) is sentinel
+
+    def test_out_of_range_returns_none(self):
+        pipe = Pipeline()
+        assert pipe.get_visualization(-1) is None
+        assert pipe.get_visualization(4) is None

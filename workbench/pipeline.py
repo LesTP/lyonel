@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import Any
 
+import numpy as np
+
 
 # --- Core data objects ---
 
@@ -102,3 +104,55 @@ class Parameters:
     background_color: tuple[float, float, float] = _stage_factory(
         3, lambda: (1.0, 1.0, 1.0)
     )
+
+
+# --- Pipeline ---
+
+NUM_STAGES = 4
+
+
+class Pipeline:
+    """4-stage cached pipeline for geometric image abstraction.
+
+    Stages: 0=segmentation, 1=polygon extraction, 2=color remapping, 3=render.
+    Each stage caches its output. Changing a parameter invalidates only the
+    affected stage and all downstream stages.
+    """
+
+    def __init__(self) -> None:
+        self._image: np.ndarray | None = None
+        self._params: Parameters = Parameters()
+        self._cache: list[StageResult | None] = [None] * NUM_STAGES
+
+    def set_image(self, image: np.ndarray) -> None:
+        """Set source image (H×W×3 uint8 RGB). Clears all cached stages."""
+        self._image = image
+        self._invalidate_from(0)
+
+    def set_parameters(self, params: Parameters) -> int:
+        """Update parameters. Returns index of first invalidated stage (0–3),
+        or -1 if no parameter actually changed."""
+        first_invalidated = -1
+        for f in fields(Parameters):
+            old_val = getattr(self._params, f.name)
+            new_val = getattr(params, f.name)
+            if old_val != new_val:
+                stage = f.metadata["stage"]
+                if first_invalidated == -1 or stage < first_invalidated:
+                    first_invalidated = stage
+        self._params = params
+        if first_invalidated >= 0:
+            self._invalidate_from(first_invalidated)
+        return first_invalidated
+
+    def get_visualization(self, stage: int) -> Any:
+        """Return cached visualization for the given stage tab,
+        or None if not yet computed."""
+        if 0 <= stage < NUM_STAGES and self._cache[stage] is not None:
+            return self._cache[stage].visualization
+        return None
+
+    def _invalidate_from(self, stage: int) -> None:
+        """Clear cache for the given stage and all downstream stages."""
+        for i in range(stage, NUM_STAGES):
+            self._cache[i] = None

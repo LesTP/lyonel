@@ -73,3 +73,12 @@ All ARCHITECTURE.md contracts for `color_science.py` (7 public functions) and `p
 Implemented three dataclasses in `pipeline.py`: `PolygonData` (vertices, color_rgb, area, region_id), `StageResult` (stage_index, data, visualization, elapsed_ms), and `Parameters` (24 fields across 4 stages). Every `Parameters` field carries `metadata={"stage": N}` for cache invalidation. Helper functions `_stage_default()` and `_stage_factory()` keep annotations concise. Defaults match ARCHITECTURE.md tables. `StageResult.visualization` typed as `Any` to avoid PySide6 import at module level when used headlessly.
 
 `test_pipeline.py`: 7 tests — all pass. Covers: PolygonData/StageResult instantiation, Parameters defaults match spec, every field has stage annotation, stage assignments correct, instance independence, mutable default independence.
+
+### Step 2: `Pipeline` skeleton — `set_image()`, `set_parameters()`, cache invalidation
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `Pipeline` class with 4-slot cache, `set_image()` (stores image, clears all caches), `set_parameters()` (field-by-field comparison using stage annotations, returns first invalidated stage index or -1), `get_visualization()` (returns cached visualization or None), and `_invalidate_from()` (clears target stage + all downstream). Added `numpy` import to `pipeline.py`.
+
+11 new tests added to `test_pipeline.py` (18 total, all pass). Covers: set_image stores image, set_image clears caches, set_parameters returns -1 when unchanged, returns correct stage for stage-0/2 changes, returns lowest stage when multiple change, downstream invalidation preserves upstream cache, no invalidation when nothing changed, get_visualization before/after caching, out-of-range returns None.
