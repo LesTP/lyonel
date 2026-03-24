@@ -205,10 +205,10 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 
 - **Video source** — add a capture loop feeding frames to `Pipeline.process()`. The API is already frame-based.
 - **GPU rendering** — replace QPainter in the render stage with QOpenGLWidget. Stages 0–2 unchanged.
-- **New palettes** — add entries to palettes.py. No pipeline or API changes.
-- **Palette runtime API** — `palettes.py` is designed to accept runtime registration. Future phases add `register_palette()`, color-science-aware transforms (gamut-bounded in OKLCH), and a palette editor panel. See PROJECT.md Flexible scope (post-MVP).
+- **New palettes** — add entries to palettes.py. No pipeline or API changes. Soviet Poster and Woodcut are planned in the broader Perpetual Transformer project.
+- **Palette runtime API** — `palettes.py` is designed to accept runtime registration. Future phases add `register_palette()`, color-science-aware transforms (gamut-bounded in OKLCH), and a palette editor panel. The Perpetual Transformer project introduces a cosine palette technique (Inigo Quilez) for continuous palette generation and smooth drift interpolation, and palette character metadata (OKLCH L/C positioning, semantic profiles) — both would layer onto this API. See PROJECT.md Flexible scope (post-MVP).
 - **Batch mode** — call `Pipeline.process()` in a loop over image files, saving output. No UI changes for core logic.
-- **Pipeline reuse** — pipeline.py, color_science.py, and palettes.py have no UI imports and can be used independently.
+- **Pipeline reuse** — pipeline.py, color_science.py, and palettes.py have no UI imports and can be used independently. These modules are the shared core for the Perpetual Transformer applications (streaming, web, audio-reactive, VJ, text-driven — see `../perpetual-transformer.md`).
 
 ## Risks / Provisional Choices
 

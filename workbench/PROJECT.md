@@ -51,7 +51,7 @@ The developer/artist experimenting with geometric abstraction aesthetics. The pr
 - Windows 11, PowerShell
 
 ## Prior Art
-No specific prior tools to reference.
+This workbench validates the shared segmentation and color pipeline for the broader Perpetual Transformer project (see `../perpetual-transformer.md`). The pipeline, color science, and palette modules are designed for reuse across streaming, web, audio-reactive, and text-driven applications described there.
 
 ## Success Criteria
 - A user can load any photograph and see it processed into geometric abstraction within 2 seconds
@@ -72,9 +72,9 @@ No specific prior tools to reference.
 ## Extension Points
 - Video/webcam source input — the pipeline is frame-based; adding a source requires a capture loop, not pipeline changes
 - GPU rendering (QOpenGLWidget) may replace QPainter for shader pass prototyping
-- Additional palettes and color modes will be added
+- Additional palettes (Soviet Poster, Woodcut are planned in the broader project) and color modes will be added
 - Batch processing (apply saved parameters to a directory of images) is a natural follow-on
-- The pipeline code should be separable from the UI — it will be reused in broader projects
+- The pipeline code should be separable from the UI — it will be reused in the Perpetual Transformer applications (streaming, web, audio-reactive, VJ, text-driven)
 
 ## Size Estimate
 Single-module — the pipeline stages are tightly coupled (shared data structures, sequential processing) and there are no internal boundaries that would benefit from separate module contracts.
