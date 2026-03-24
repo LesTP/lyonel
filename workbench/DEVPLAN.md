@@ -2,8 +2,8 @@
 module: workbench
 phase: 2
 phase_title: Pipeline
-step: 0 of 7
-mode: Discuss
+step: 1 of 7
+mode: Code
 blocked: null
 regime: Build
 review_done: false
@@ -28,7 +28,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 2 — Pipeline
-**Focus:** `pipeline.py` — 4-stage cached pipeline with dataclasses, segmentation, polygon extraction, color remapping, QPainter render
+**Focus:** Step 1 complete — dataclasses implemented. Next: Step 2 (Pipeline skeleton)
 **Blocked/Broken:** Nothing
 
 ---

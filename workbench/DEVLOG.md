@@ -62,3 +62,14 @@ Phase review found 0 must-fix, 3 should-fix, 3 optional issues. Applied S1–S3:
 ### Phase 1 Summary
 
 All ARCHITECTURE.md contracts for `color_science.py` (7 public functions) and `palettes.py` (2 public functions) are implemented and tested. 41 tests total (33 color_science + 8 palettes), all passing. No architecture drift. Phase delivered: `requirements.txt`, `palettes.py`, `color_science.py`, `test_palettes.py`, `test_color_science.py`, `.gitignore`.
+
+## Phase 2: Pipeline
+
+### Step 1: `Parameters` + `PolygonData` + `StageResult` dataclasses
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented three dataclasses in `pipeline.py`: `PolygonData` (vertices, color_rgb, area, region_id), `StageResult` (stage_index, data, visualization, elapsed_ms), and `Parameters` (24 fields across 4 stages). Every `Parameters` field carries `metadata={"stage": N}` for cache invalidation. Helper functions `_stage_default()` and `_stage_factory()` keep annotations concise. Defaults match ARCHITECTURE.md tables. `StageResult.visualization` typed as `Any` to avoid PySide6 import at module level when used headlessly.
+
+`test_pipeline.py`: 7 tests — all pass. Covers: PolygonData/StageResult instantiation, Parameters defaults match spec, every field has stage annotation, stage assignments correct, instance independence, mutable default independence.
