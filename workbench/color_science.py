@@ -128,3 +128,61 @@ def compress_chroma(
 
     result = np.stack([L, C_out, H], axis=-1)
     return result.reshape(shape)
+
+
+# --- Palette matching ---
+
+def nearest_palette_color(
+    color_lab: np.ndarray, palette_lab: np.ndarray
+) -> int:
+    """Index of nearest palette color by OKLAB Euclidean distance."""
+    color_lab = np.asarray(color_lab, dtype=np.float64).reshape(1, 3)
+    palette_lab = np.asarray(palette_lab, dtype=np.float64).reshape(-1, 3)
+    diff = palette_lab - color_lab
+    dist = np.sqrt(np.sum(diff ** 2, axis=1))
+    return int(np.argmin(dist))
+
+
+def _shortest_hue_delta(h_from: np.ndarray, h_to: np.ndarray) -> np.ndarray:
+    """Signed hue difference taking the short path around the circle."""
+    delta = h_to - h_from
+    return delta - 2.0 * np.pi * np.round(delta / (2.0 * np.pi))
+
+
+def remap_colors(
+    colors_rgb: np.ndarray, palette_rgb: np.ndarray, strength: float
+) -> np.ndarray:
+    """Remap colors toward palette. strength 0.0=original, 1.0=full remap.
+    Interpolation in OKLCH space (shortest hue path)."""
+    colors_rgb = np.asarray(colors_rgb, dtype=np.float64)
+    palette_rgb = np.asarray(palette_rgb, dtype=np.float64)
+
+    if strength == 0.0:
+        return colors_rgb.copy()
+
+    colors_lab = srgb_to_oklab(colors_rgb.reshape(-1, 3))
+    palette_lab = srgb_to_oklab(palette_rgb.reshape(-1, 3))
+
+    # Find nearest palette color for each input color
+    diff = colors_lab[:, np.newaxis, :] - palette_lab[np.newaxis, :, :]
+    dist = np.sqrt(np.sum(diff ** 2, axis=2))
+    nearest_idx = np.argmin(dist, axis=1)
+    target_lab = palette_lab[nearest_idx]
+
+    # Convert both to OKLCH for interpolation
+    colors_lch = oklab_to_oklch(colors_lab)
+    target_lch = oklab_to_oklch(target_lab)
+
+    # Interpolate L and C linearly
+    L_out = colors_lch[:, 0] + strength * (target_lch[:, 0] - colors_lch[:, 0])
+    C_out = colors_lch[:, 1] + strength * (target_lch[:, 1] - colors_lch[:, 1])
+
+    # Interpolate H via shortest path
+    h_delta = _shortest_hue_delta(colors_lch[:, 2], target_lch[:, 2])
+    H_out = colors_lch[:, 2] + strength * h_delta
+
+    result_lch = np.stack([L_out, C_out, H_out], axis=-1)
+    result_lab = oklch_to_oklab(result_lch)
+    result_rgb = oklab_to_srgb(result_lab)
+
+    return result_rgb.reshape(colors_rgb.shape)

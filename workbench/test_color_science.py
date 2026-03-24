@@ -5,7 +5,7 @@ import pytest
 
 from color_science import (
     srgb_to_oklab, oklab_to_srgb, oklab_to_oklch, oklch_to_oklab,
-    compress_chroma,
+    compress_chroma, nearest_palette_color, remap_colors,
 )
 
 
@@ -146,3 +146,97 @@ class TestCompressChroma:
         lch = np.random.rand(4, 4, 3) * 0.2
         result = compress_chroma(lch, threshold=0.10, ratio=2.0, ceiling=0.15)
         assert result.shape == (4, 4, 3)
+
+
+class TestNearestPaletteColor:
+    def test_exact_match(self):
+        palette_lab = srgb_to_oklab(np.array([
+            [1.0, 0.0, 0.0],  # red
+            [0.0, 1.0, 0.0],  # green
+            [0.0, 0.0, 1.0],  # blue
+        ]))
+        red_lab = srgb_to_oklab(np.array([1.0, 0.0, 0.0]))
+        assert nearest_palette_color(red_lab, palette_lab) == 0
+
+    def test_nearest_intermediate(self):
+        palette_lab = srgb_to_oklab(np.array([
+            [1.0, 0.0, 0.0],  # red
+            [0.0, 1.0, 0.0],  # green
+            [0.0, 0.0, 1.0],  # blue
+        ]))
+        # Orange is closer to red than to green or blue
+        orange_lab = srgb_to_oklab(np.array([1.0, 0.5, 0.0]))
+        assert nearest_palette_color(orange_lab, palette_lab) == 0
+
+    def test_returns_int(self):
+        palette_lab = srgb_to_oklab(np.array([[0.5, 0.5, 0.5]]))
+        color_lab = srgb_to_oklab(np.array([0.6, 0.6, 0.6]))
+        result = nearest_palette_color(color_lab, palette_lab)
+        assert isinstance(result, int)
+
+
+class TestRemapColors:
+    def test_strength_zero_returns_original(self):
+        colors = np.array([[0.8, 0.2, 0.1], [0.1, 0.7, 0.3]])
+        palette = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        result = remap_colors(colors, palette, strength=0.0)
+        np.testing.assert_array_equal(result, colors)
+
+    def test_strength_one_returns_palette_colors(self):
+        palette = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        # Use exact palette colors as input — should map back to themselves
+        colors = palette.copy()
+        result = remap_colors(colors, palette, strength=1.0)
+        np.testing.assert_allclose(result, colors, atol=1e-4)
+
+    def test_strength_half_intermediate(self):
+        colors = np.array([[0.8, 0.2, 0.1]])
+        palette = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+        full = remap_colors(colors, palette, strength=1.0)
+        half = remap_colors(colors, palette, strength=0.5)
+        # Half-strength should be between original and full remap
+        # Check L channel in OKLAB: should be intermediate
+        orig_L = srgb_to_oklab(colors)[0, 0]
+        full_L = srgb_to_oklab(full)[0, 0]
+        half_L = srgb_to_oklab(half)[0, 0]
+        if abs(full_L - orig_L) > 1e-6:
+            assert min(orig_L, full_L) <= half_L + 1e-6 <= max(orig_L, full_L) + 1e-6
+
+    def test_hue_shortest_path(self):
+        # Create two colors near the hue wrap point (around ±π)
+        # Color at hue ~350° and palette color at hue ~10°
+        # Shortest path is 20°, not 340°
+        from color_science import oklch_to_oklab, oklab_to_srgb
+        lch_source = np.array([[0.6, 0.1, np.radians(350)]])
+        lch_target = np.array([[0.6, 0.1, np.radians(10)]])
+        source_rgb = oklab_to_srgb(oklch_to_oklab(lch_source))
+        target_rgb = oklab_to_srgb(oklch_to_oklab(lch_target))
+
+        result = remap_colors(source_rgb, target_rgb, strength=0.5)
+        result_lab = srgb_to_oklab(result)
+        result_lch = oklab_to_oklch(result_lab)
+        result_hue_deg = np.degrees(result_lch[0, 2]) % 360
+        # Midpoint should be near 0° (or 360°), not near 180°
+        assert result_hue_deg < 30 or result_hue_deg > 330
+
+    def test_output_clamped(self):
+        colors = np.random.rand(20, 3)
+        palette = np.random.rand(5, 3)
+        result = remap_colors(colors, palette, strength=0.8)
+        assert result.min() >= 0.0
+        assert result.max() <= 1.0
+
+    def test_shape_preserved(self):
+        colors = np.random.rand(4, 4, 3)
+        palette = np.random.rand(5, 3)
+        result = remap_colors(colors, palette, strength=0.5)
+        assert result.shape == (4, 4, 3)
+
+    def test_integration_with_palettes(self):
+        from palettes import get_palette
+        palette_rgb = np.array(get_palette("Feininger"))
+        colors = np.random.rand(10, 3)
+        result = remap_colors(colors, palette_rgb, strength=0.7)
+        assert result.shape == (10, 3)
+        assert result.min() >= 0.0
+        assert result.max() <= 1.0

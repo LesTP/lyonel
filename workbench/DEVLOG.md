@@ -42,3 +42,12 @@ Also added `.gitignore` (excludes `__pycache__/`, `*.pyc`, `.pytest_cache/`).
 Implemented `compress_chroma(lch, threshold, ratio, ceiling)`. Algorithm: chroma below threshold passes through unchanged; excess above threshold is divided by ratio; final chroma clamped to ceiling. L and H channels are preserved. Supports (N×3) and (H×W×3) shapes.
 
 7 new tests added to `test_color_science.py` (23 total, all pass). Covers: below-threshold passthrough, above-threshold compression with exact value check, ceiling enforcement, L/H preservation, zero-chroma edge case, threshold=0 compresses all, 2D shape preservation.
+
+### Step 5: `color_science.py` — `nearest_palette_color()` + `remap_colors()`
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `nearest_palette_color(color_lab, palette_lab)` — returns index of nearest palette color by OKLAB Euclidean distance. Implemented `remap_colors(colors_rgb, palette_rgb, strength)` — finds nearest palette color per input, interpolates in OKLCH space with shortest hue path via helper `_shortest_hue_delta()`. strength=0.0 returns original, strength=1.0 returns full palette remap. Supports (N×3) and (H×W×3) shapes.
+
+10 new tests added to `test_color_science.py` (33 total, all pass). Covers: exact palette match, nearest intermediate color, return type, strength 0/0.5/1.0, hue shortest path across 0°/360° boundary, output clamping, shape preservation, integration with `palettes.py`.

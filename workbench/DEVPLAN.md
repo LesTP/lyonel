@@ -2,7 +2,7 @@
 module: workbench
 phase: 1
 phase_title: Color Science & Palettes Foundation
-step: 4 of 5
+step: 5 of 5
 mode: Code
 blocked: null
 regime: Build
@@ -27,7 +27,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 1 — Color Science & Palettes Foundation
-**Focus:** Step 4 complete — `compress_chroma()` implemented and tested. Next: Step 5 (nearest_palette_color + remap_colors)
+**Focus:** Step 5 complete — all Phase 1 functions implemented and tested. Phase ready for review.
 **Blocked/Broken:** Nothing
 
 ---
