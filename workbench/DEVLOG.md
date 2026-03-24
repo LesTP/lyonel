@@ -51,3 +51,14 @@ Implemented `compress_chroma(lch, threshold, ratio, ceiling)`. Algorithm: chroma
 Implemented `nearest_palette_color(color_lab, palette_lab)` — returns index of nearest palette color by OKLAB Euclidean distance. Implemented `remap_colors(colors_rgb, palette_rgb, strength)` — finds nearest palette color per input, interpolates in OKLCH space with shortest hue path via helper `_shortest_hue_delta()`. strength=0.0 returns original, strength=1.0 returns full palette remap. Supports (N×3) and (H×W×3) shapes.
 
 10 new tests added to `test_color_science.py` (33 total, all pass). Covers: exact palette match, nearest intermediate color, return type, strength 0/0.5/1.0, hue shortest path across 0°/360° boundary, output clamping, shape preservation, integration with `palettes.py`.
+
+### Phase 1 Review
+- **Mode:** Review
+- **Outcome:** complete
+- **Contract changes:** none
+
+Phase review found 0 must-fix, 3 should-fix, 3 optional issues. Applied S1–S3: added duplication comment in `remap_colors` noting relationship to `nearest_palette_color`, updated stale `test_color_science.py` docstring, removed redundant local import in `test_hue_shortest_path`. All 41 tests pass after fixes.
+
+### Phase 1 Summary
+
+All ARCHITECTURE.md contracts for `color_science.py` (7 public functions) and `palettes.py` (2 public functions) are implemented and tested. 41 tests total (33 color_science + 8 palettes), all passing. No architecture drift. Phase delivered: `requirements.txt`, `palettes.py`, `color_science.py`, `test_palettes.py`, `test_color_science.py`, `.gitignore`.

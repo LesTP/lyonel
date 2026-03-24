@@ -85,3 +85,4 @@ Single-module — the pipeline stages are tightly coupled (shared data structure
 | Date | What Changed | Why |
 |------|-------------|-----|
 | 2026-03-24 | Initial creation | — |
+| 2026-03-24 | Phase 1 complete: `color_science.py`, `palettes.py` | 7 color science functions + 2 palette functions, 41 tests. Added palette runtime API + editor panel to Flexible scope (deferred post-MVP). |

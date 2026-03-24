@@ -1,4 +1,4 @@
-"""Tests for color_science.py — sRGB ↔ OKLAB ↔ OKLCH conversions."""
+"""Tests for color_science.py — conversions, compression, palette matching."""
 
 import numpy as np
 import pytest
@@ -206,7 +206,6 @@ class TestRemapColors:
         # Create two colors near the hue wrap point (around ±π)
         # Color at hue ~350° and palette color at hue ~10°
         # Shortest path is 20°, not 340°
-        from color_science import oklch_to_oklab, oklab_to_srgb
         lch_source = np.array([[0.6, 0.1, np.radians(350)]])
         lch_target = np.array([[0.6, 0.1, np.radians(10)]])
         source_rgb = oklab_to_srgb(oklch_to_oklab(lch_source))

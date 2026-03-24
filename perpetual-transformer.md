@@ -2,6 +2,8 @@
 
 **Autonomous video transformation and generative visual system**
 
+*v0.5 — companion idea to the Geometric Image Abstraction Filter spec*
+
 ---
 
 ## What This Is
@@ -321,11 +323,13 @@ target = nearest_preset(source_L, source_C)
 generated = generate_palette(source_L, source_C, hue_bias=target.hue_temperature)
 ```
 
+For `extract_character`, two practical approaches: **Color Thief** extracts dominant RGB colors (convert to OKLCH, compute mean L and C); **node-vibrant** provides a semantic vibrant/muted split that maps more directly to the chroma axis — a frame classified as "muted" by node-vibrant biases toward Feininger/Rothko territory; a "vibrant" frame biases toward Soviet Poster/Midcentury Modern. node-vibrant's output requires less post-processing to reach a usable character profile.
+
 This means the transformer's palette is not entirely arbitrary with respect to the source — a muted grey-blue landscape naturally tends toward Feininger's atmospheric palette rather than Rothko's deep reds. The transformation is responsive to what it is transforming, not just to an independent drift signal.
 
-### The harmony guarantee
+### The harmony guarantee and cosine parameter space
 
-Given a target character position (L\_center, C\_center, L\_range, hue\_bias), generating a harmonious palette is straightforward:
+Given a target character position, generating a harmonious palette is straightforward using the L/C clustering approach:
 
 ```python
 def generate_palette(L_center, C_center, L_range, hue_bias, n_colors=5):
@@ -338,15 +342,38 @@ def generate_palette(L_center, C_center, L_range, hue_bias, n_colors=5):
     return colors
 ```
 
-The L/C clustering is the harmony mechanism. The hue variation within the cluster produces variety without breaking coherence. The chroma variation ensures the palette doesn't feel flat or monochromatic. This is a minimum viable implementation — more sophisticated versions would use perceptual distance metrics to ensure colors are distinguishable from each other even when clustered.
+The L/C clustering is the harmony mechanism. However for **transitions between palette states** — when the drift moves from one named attractor toward another — a more powerful approach is the cosine palette technique (Inigo Quilez, iquilezles.org/articles/palettes/):
+
+```glsl
+vec3 palette(float t, vec3 a, vec3 b, vec3 c, vec3 d) {
+    return a + b * cos(6.28318 * (c * t + d));
+}
+```
+
+Where `t` is position along the gradient (0–1) and the four `vec3` parameters control:
+
+| Parameter | Role | OKLCH character axis |
+|---|---|---|
+| `a` | Color center / offset | Lightness center (L), hue bias |
+| `b` | Amplitude of variation | Chroma range (C spread) |
+| `c` | Frequency | Lightness contrast (how many cycles) |
+| `d` | Phase offset | Hue temperature (which part of spectrum) |
+
+Named palette presets are fixed `(a, b, c, d)` vectors in this space. Drifting between palettes means drifting between these vectors — the cosine function ensures that every intermediate state is a valid, smooth, non-banding gradient. There are no muddy midpoints because the path through parameter space is continuous and periodic.
+
+The practical consequence: **the drift engine navigates cosine parameter space rather than lerping between discrete color stop lists**. Each named preset is an attractor defined by its `(a, b, c, d)` vector. When the drift targets Feininger, all four parameters slowly approach Feininger's vector. The current palette at any moment is whatever the cosine function produces from the current parameter values — which is always a coherent, smooth gradient regardless of where in the drift it sits.
+
+This replaces the naive lerp described in the v0.4 section and resolves the palette consistency across frames problem partially: because the palette is generated continuously from four smoothly-changing parameters rather than selected from a discrete list, it has inherent temporal smoothness.
 
 ### Named presets as attractors
 
-The generative palette and the named preset system are not competing approaches — they exist at different levels. Named presets are specific, culturally legible reference points with historical grounding (Feininger's actual color choices, Soviet poster conventions). The generative palette is a continuous space that the system wanders through.
+The generative palette and the named preset system are not competing approaches — they exist at different levels. Named presets are specific, culturally legible reference points with historical grounding (Feininger's actual color choices, Soviet poster conventions). The generative palette is a continuous space the system wanders through.
 
-The named presets function as attractors in that space: when the generative palette lands close to a preset's character profile, the system can choose to label itself with the preset name ("drifting toward Feininger") and bias the next steps toward that preset's specific hues. This is what the drift system's "palette mode" parameter already does — it is now backed by a generative mechanism rather than a discrete selector.
+Each named preset is defined at two levels: its L/C character profile (for the character space table above) and its cosine parameter vector `(a, b, c, d)` (for drift interpolation). The character profile describes what kind of palette it is; the cosine vector is how the drift engine navigates toward it. A preset that looks muted and atmospheric in character space has a corresponding `(a, b, c, d)` that produces low-amplitude, cool-hued, low-contrast gradients.
 
-The custom palette builder in the camera filter spec (FR-2) is the user-facing version of the same idea: the user specifies a character (by placing color points on a wheel, adjusting strength) and the system generates a palette from those constraints. The generative palette automates what FR-2 makes manually accessible.
+The named presets function as attractors in cosine parameter space: when the drift is heading toward Feininger, the four parameters converge on Feininger's `(a, b, c, d)` vector. When the drift pulls away, they diverge. The system can label the current state with the name of the nearest preset attractor ("near Feininger, drifting toward Rothko") without the actual palette ever being a discrete named preset — it is always a point in the continuous cosine space.
+
+The custom palette builder in the camera filter spec (FR-2) is the user-facing version of the same idea. Rather than picking individual color swatches, a user could manipulate the four cosine parameters directly — "brighter" moves `b` amplitude up, "cooler" shifts `d` phase toward blue hues, "more contrast" increases `c` frequency. This is more expressive than color-swatch picking and produces inherently harmonious results. Worth prototyping as an alternative to the color wheel approach in FR-2.
 
 ### Open question: palette consistency across frames
 

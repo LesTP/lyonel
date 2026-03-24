@@ -163,7 +163,8 @@ def remap_colors(
     colors_lab = srgb_to_oklab(colors_rgb.reshape(-1, 3))
     palette_lab = srgb_to_oklab(palette_rgb.reshape(-1, 3))
 
-    # Find nearest palette color for each input color
+    # Vectorized nearest-neighbor search (same metric as nearest_palette_color,
+    # but batched over all input colors for performance)
     diff = colors_lab[:, np.newaxis, :] - palette_lab[np.newaxis, :, :]
     dist = np.sqrt(np.sum(diff ** 2, axis=2))
     nearest_idx = np.argmin(dist, axis=1)

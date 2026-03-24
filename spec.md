@@ -329,6 +329,9 @@ Key differentiators:
 - Palette strength control: 0% (original colors) → 100% (full stylization)
 - Colors remap using perceptually uniform color space (OKLAB/OKLCH) for natural transitions
 
+**Alternative UI approach for custom palette builder (from Perpetual Transformer design work):** Rather than a color wheel with individual color swatches, expose four cosine palette parameters directly (Quilez technique: `palette(t) = a + b·cos(2π·(c·t + d))`). User controls map to character axes: "brightness" adjusts `b` amplitude (chroma range), "temperature" shifts `d` phase (hue bias toward warm/cool), "contrast" adjusts `c` frequency (lightness variation), "depth" adjusts `a` offset (base lightness). This produces inherently harmonious palettes by construction and is more expressive than swatch picking. Worth prototyping alongside the color wheel approach.
+
+
 ### FR-3: Print-Inspired Limited Color Modes
 
 Two-color print mode:
@@ -664,6 +667,26 @@ Hex values and OKLCH character profiles for Phase 1 implementation. Character pr
 | Ochre | `#C8963E` | Accent field |
 
 **Character (OKLCH):** Low-to-mid lightness, moderate chroma, narrow warm hue range (~25–45°). Identity = "deep warm" — weight and gravity from darkness, not vibrancy.
+
+### Named palette character profiles
+
+Each named preset occupies a position in a four-axis OKLCH character space. This table defines the relationships between palettes perceptually — useful for interpolation ordering and for mapping inputs (text, audio, image) to palette selection:
+
+| Palette | Lightness (L) | Chroma (C) | Contrast | Temperature |
+|---|---|---|---|---|
+| Feininger | mid | low | low | cool |
+| Picasso Blue | mid-dark | low-mid | low | cool |
+| Midcentury Modern | mid | mid | mid | warm |
+| Van Gogh Starry Night | mid | high | mid-high | cool-warm mix |
+| Rothko | deep | mid | low | warm |
+| Soviet Poster | mixed | high | high | warm + neutral |
+| Woodcut | extremes | zero | maximum | none (B&W) |
+
+Palettes that are adjacent in this table (similar L/C profile) produce coherent-feeling transitions. Distant palettes (e.g. Woodcut → Midcentury Modern) produce more dramatic shifts and should be treated as punctuation events in the drift engine rather than smooth transitions.
+
+### Cosine palette representation
+
+Named presets can also be represented as fixed `(a, b, c, d)` vectors in cosine palette parameter space (see Perpetual Transformer doc, Generative Palette section). This representation enables smooth, non-banding interpolation between palettes by drifting through parameter space rather than lerping between discrete color stop lists. Each intermediate state in a Feininger → Rothko transition is a valid harmonious palette — never a muddy or incoherent intermediate. The cosine parameter space is the preferred implementation for palette drift in the Transformer applications and worth evaluating as the implementation layer for palette transitions in this app's video mode (Phase 4+).
 
 # Glossary
 
