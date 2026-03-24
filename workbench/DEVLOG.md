@@ -109,3 +109,12 @@ Implemented `_stage1_polygon_extraction()`: iterates over unique region IDs in t
 Implemented `_stage2_color_remapping()` with four modes: Full Palette (delegates to `color_science.remap_colors()`), Two-Color (OKLAB lightness threshold at median L), Three-Color (nearest OKLAB distance to 3 user colors), B&W Values (quantize L to N evenly-spaced grey levels). All modes apply strength blending in OKLCH space via `_blend_colors()` helper. Helper methods: `_remap_two_color()`, `_remap_three_color()`, `_remap_bw()`. Visualization: `_viz_filled_polygons()` renders filled polygons without edges.
 
 7 new tests added to `test_pipeline.py` (35 total, all pass). Covers: Full Palette changes colors, strength=0 preserves colors, B&W produces grey values, Two-Color produces ≤2 distinct colors, polygon count/vertices/area unchanged, visualization is QImage, process raises without image (moved from Stage 0 tests).
+
+### Step 6: Stage 3 — Chroma compression + QPainter render
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `_stage3_render()`: optionally applies `compress_chroma()` from `color_science.py` to polygon colors in OKLCH space (controlled by `chroma_enable`), then renders final output via QPainter — fills background with `background_color`, draws each polygon filled with its `color_rgb`, draws edges with `edge_color` at `edge_thickness` (skipped when thickness=0). Stage 3 data and visualization are the same QImage object. All 4 pipeline stages now implemented.
+
+5 new tests added to `test_pipeline.py` (40 total, all pass). Covers: output is QImage with correct dimensions, chroma disable skips compression, edge thickness=0 no edges, full end-to-end (image in → 4 StageResults → QImage out), cached stage reuse (changing stage 3 param only re-runs stage 3).

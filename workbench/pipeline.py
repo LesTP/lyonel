@@ -183,6 +183,8 @@ class Pipeline:
             data, viz = self._stage1_polygon_extraction()
         elif stage == 2:
             data, viz = self._stage2_color_remapping()
+        elif stage == 3:
+            data, viz = self._stage3_render()
         else:
             raise NotImplementedError(f"Stage {stage} not yet implemented")
 
@@ -304,6 +306,60 @@ class Pipeline:
 
         painter.end()
         return img
+
+    # --- Stage 3: Chroma Compression + Render ---
+
+    def _stage3_render(self) -> tuple[Any, Any]:
+        """Apply optional chroma compression, then render final output."""
+        from color_science import (srgb_to_oklab, oklab_to_srgb,
+                                   oklab_to_oklch, oklch_to_oklab,
+                                   compress_chroma)
+        from PySide6.QtGui import QImage, QPainter, QColor, QPen, QPolygonF
+        from PySide6.QtCore import QPointF, Qt
+
+        p = self._params
+        polygons: list[PolygonData] = self._cache[2].data
+
+        if p.chroma_enable and polygons:
+            colors = np.array([poly.color_rgb for poly in polygons])
+            lch = oklab_to_oklch(srgb_to_oklab(colors))
+            lch_compressed = compress_chroma(
+                lch, p.chroma_threshold, p.chroma_ratio, p.chroma_ceiling)
+            compressed_rgb = oklab_to_srgb(oklch_to_oklab(lch_compressed))
+            polygons = [
+                PolygonData(
+                    vertices=poly.vertices,
+                    color_rgb=tuple(float(c) for c in compressed_rgb[i]),
+                    area=poly.area,
+                    region_id=poly.region_id,
+                )
+                for i, poly in enumerate(polygons)
+            ]
+
+        h, w = self._image.shape[:2]
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        bg = p.background_color
+        img.fill(QColor.fromRgbF(bg[0], bg[1], bg[2]))
+
+        painter = QPainter(img)
+
+        has_edges = p.edge_thickness > 0.0
+        if has_edges:
+            er, eg, eb = p.edge_color
+            pen = QPen(QColor.fromRgbF(er, eg, eb))
+            pen.setWidthF(p.edge_thickness)
+            painter.setPen(pen)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+
+        for poly in polygons:
+            r, g, b = poly.color_rgb
+            painter.setBrush(QColor.fromRgbF(r, g, b))
+            points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
+            painter.drawPolygon(points)
+
+        painter.end()
+        return img, img
 
     # --- Stage 2: Color Remapping ---
 

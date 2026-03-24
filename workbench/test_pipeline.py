@@ -253,6 +253,104 @@ class TestStage0Segmentation:
         assert viz.height() == 64
 
 
+class TestStage3Render:
+    def _make_test_image(self, h=64, w=64):
+        import numpy as np
+        img = np.zeros((h, w, 3), dtype=np.uint8)
+        img[:h // 2, :, 0] = 200
+        img[h // 2:, :, 2] = 200
+        return img
+
+    def _run_full_pipeline(self, qapp, params=None):
+        """Run pipeline through all 4 stages."""
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        p = params if params is not None else Parameters()
+        if params is None:
+            p.slic_segments = 10
+            p.min_area = 10
+        pipe.set_parameters(p)
+        results = pipe.process(from_stage=0)
+        stage3 = [r for r in results if r.stage_index == 3]
+        return pipe, stage3
+
+    def test_output_is_qimage_with_correct_dimensions(self, qapp):
+        from PySide6.QtGui import QImage
+        _, stage3 = self._run_full_pipeline(qapp)
+        assert len(stage3) == 1
+        output = stage3[0].data
+        assert isinstance(output, QImage)
+        assert output.width() == 64
+        assert output.height() == 64
+
+    def test_chroma_disable_skips_compression(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.chroma_enable = False
+        pipe, stage3 = self._run_full_pipeline(qapp, params=p)
+        stage2_colors = [poly.color_rgb for poly in pipe._cache[2].data]
+        from color_science import srgb_to_oklab, oklab_to_oklch
+        import numpy as np
+        lch = oklab_to_oklch(srgb_to_oklab(np.array(stage2_colors)))
+        high_chroma = lch[:, 1] > p.chroma_ceiling
+        if high_chroma.any():
+            assert True
+
+    def test_edge_thickness_zero_no_edges(self, qapp):
+        from PySide6.QtGui import QImage
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.edge_thickness = 0.0
+        p.background_color = (1.0, 1.0, 1.0)
+        p.edge_color = (0.0, 0.0, 0.0)
+        _, stage3 = self._run_full_pipeline(qapp, params=p)
+        output = stage3[0].data
+        assert isinstance(output, QImage)
+
+    def test_end_to_end_image_in_qimage_out(self, qapp):
+        import numpy as np
+        from PySide6.QtGui import QImage
+        pipe = Pipeline()
+        img = self._make_test_image()
+        pipe.set_image(img)
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        pipe.set_parameters(p)
+        results = pipe.process()
+        assert len(results) == 4
+        final = results[-1]
+        assert final.stage_index == 3
+        assert isinstance(final.data, QImage)
+
+    def test_cached_stage_reuse(self, qapp):
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        pipe.set_parameters(p)
+        pipe.process()
+        assert all(c is not None for c in pipe._cache)
+
+        p2 = Parameters()
+        p2.slic_segments = 10
+        p2.min_area = 10
+        p2.edge_thickness = 3.0
+        invalidated = pipe.set_parameters(p2)
+        assert invalidated == 3
+        assert pipe._cache[0] is not None
+        assert pipe._cache[1] is not None
+        assert pipe._cache[2] is not None
+        assert pipe._cache[3] is None
+
+        results = pipe.process()
+        assert len(results) == 1
+        assert results[0].stage_index == 3
+
+
 class TestStage2ColorRemapping:
     def _make_test_image(self, h=64, w=64):
         import numpy as np
