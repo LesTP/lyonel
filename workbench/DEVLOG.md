@@ -100,3 +100,12 @@ Implemented `process()` method on Pipeline with stage dispatch via `_run_stage()
 Implemented `_stage1_polygon_extraction()`: iterates over unique region IDs in the label map, extracts contours via `cv2.findContours()`, simplifies with `cv2.approxPolyDP(epsilon)`, computes area and average color from source image, filters by `min_area`, optionally applies `cv2.convexHull()`. Output: `list[PolygonData]`. Visualization: polygon wireframes on white background via QPainter. Also removed unused `_stage()` helper (review finding #2) and fixed tautological assertion in `test_mutable_defaults_independent` (review finding #1). Added configurable drawing primitive extension point to ARCHITECTURE.md (from spec.md A1 review).
 
 6 new tests added to `test_pipeline.py` (29 total, all pass). Covers: produces polygon list, required fields present and valid, min_area filtering, convexify produces convex hulls, higher epsilon reduces vertex count, visualization is QImage. Tests use `slic_segments=10` and `min_area=10` for 64×64 test images to produce viable polygons.
+
+### Step 5: Stage 2 — Color remapping (4 modes)
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `_stage2_color_remapping()` with four modes: Full Palette (delegates to `color_science.remap_colors()`), Two-Color (OKLAB lightness threshold at median L), Three-Color (nearest OKLAB distance to 3 user colors), B&W Values (quantize L to N evenly-spaced grey levels). All modes apply strength blending in OKLCH space via `_blend_colors()` helper. Helper methods: `_remap_two_color()`, `_remap_three_color()`, `_remap_bw()`. Visualization: `_viz_filled_polygons()` renders filled polygons without edges.
+
+7 new tests added to `test_pipeline.py` (35 total, all pass). Covers: Full Palette changes colors, strength=0 preserves colors, B&W produces grey values, Two-Color produces ≤2 distinct colors, polygon count/vertices/area unchanged, visualization is QImage, process raises without image (moved from Stage 0 tests).

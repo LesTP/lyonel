@@ -181,6 +181,8 @@ class Pipeline:
             data, viz = self._stage0_segmentation()
         elif stage == 1:
             data, viz = self._stage1_polygon_extraction()
+        elif stage == 2:
+            data, viz = self._stage2_color_remapping()
         else:
             raise NotImplementedError(f"Stage {stage} not yet implemented")
 
@@ -297,6 +299,130 @@ class Pipeline:
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
         for poly in polygons:
+            points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
+            painter.drawPolygon(points)
+
+        painter.end()
+        return img
+
+    # --- Stage 2: Color Remapping ---
+
+    def _stage2_color_remapping(self) -> tuple[list[PolygonData], Any]:
+        """Remap polygon colors according to the selected color mode."""
+        from color_science import srgb_to_oklab, oklab_to_srgb, remap_colors
+        from palettes import get_palette
+
+        p = self._params
+        polygons_in: list[PolygonData] = self._cache[1].data
+
+        if not polygons_in:
+            viz = self._viz_filled_polygons(polygons_in)
+            return polygons_in, viz
+
+        colors = np.array([poly.color_rgb for poly in polygons_in])
+
+        if p.color_mode == "Full Palette":
+            palette_rgb = np.array(get_palette(p.palette))
+            remapped = remap_colors(colors, palette_rgb, p.strength)
+        elif p.color_mode == "Two-Color":
+            remapped = self._remap_two_color(colors, p)
+        elif p.color_mode == "Three-Color":
+            remapped = self._remap_three_color(colors, p)
+        elif p.color_mode == "B&W Values":
+            remapped = self._remap_bw(colors, p)
+        else:
+            remapped = colors
+
+        polygons_out = [
+            PolygonData(
+                vertices=poly.vertices,
+                color_rgb=tuple(float(c) for c in remapped[i]),
+                area=poly.area,
+                region_id=poly.region_id,
+            )
+            for i, poly in enumerate(polygons_in)
+        ]
+
+        viz = self._viz_filled_polygons(polygons_out)
+        return polygons_out, viz
+
+    def _blend_colors(self, original: np.ndarray, target: np.ndarray,
+                      strength: float) -> np.ndarray:
+        """Blend original→target in OKLCH space at given strength."""
+        from color_science import (srgb_to_oklab, oklab_to_srgb,
+                                   oklab_to_oklch, oklch_to_oklab,
+                                   _shortest_hue_delta)
+        if strength == 0.0:
+            return original.copy()
+        if strength == 1.0:
+            return target.copy()
+
+        orig_lch = oklab_to_oklch(srgb_to_oklab(original))
+        tgt_lch = oklab_to_oklch(srgb_to_oklab(target))
+
+        L = orig_lch[:, 0] + strength * (tgt_lch[:, 0] - orig_lch[:, 0])
+        C = orig_lch[:, 1] + strength * (tgt_lch[:, 1] - orig_lch[:, 1])
+        H = orig_lch[:, 2] + strength * _shortest_hue_delta(
+            orig_lch[:, 2], tgt_lch[:, 2])
+
+        blended_lch = np.stack([L, C, H], axis=-1)
+        return oklab_to_srgb(oklch_to_oklab(blended_lch))
+
+    def _remap_two_color(self, colors: np.ndarray,
+                         p: Parameters) -> np.ndarray:
+        """Assign each polygon to one of 2 colors based on OKLAB lightness."""
+        from color_science import srgb_to_oklab
+        L = srgb_to_oklab(colors)[:, 0]
+        median_L = np.median(L)
+        color_a = np.array(p.two_color_a)
+        color_b = np.array(p.two_color_b)
+        target = np.where(
+            (L < median_L)[:, np.newaxis],
+            color_a[np.newaxis, :],
+            color_b[np.newaxis, :],
+        )
+        return self._blend_colors(colors, target, p.strength)
+
+    def _remap_three_color(self, colors: np.ndarray,
+                           p: Parameters) -> np.ndarray:
+        """Assign each polygon to nearest of 3 colors by OKLAB distance."""
+        from color_science import srgb_to_oklab
+        palette = np.array([p.three_color_a, p.three_color_b, p.three_color_c])
+        colors_lab = srgb_to_oklab(colors)
+        palette_lab = srgb_to_oklab(palette)
+        diff = colors_lab[:, np.newaxis, :] - palette_lab[np.newaxis, :, :]
+        dist = np.sqrt(np.sum(diff ** 2, axis=2))
+        nearest_idx = np.argmin(dist, axis=1)
+        target = palette[nearest_idx]
+        return self._blend_colors(colors, target, p.strength)
+
+    def _remap_bw(self, colors: np.ndarray, p: Parameters) -> np.ndarray:
+        """Quantize to N discrete grey levels based on OKLAB lightness."""
+        from color_science import srgb_to_oklab
+        L = srgb_to_oklab(colors)[:, 0]
+        n = p.bw_values
+        levels = np.linspace(0.0, 1.0, n)
+        indices = np.argmin(np.abs(L[:, np.newaxis] - levels[np.newaxis, :]),
+                            axis=1)
+        quantized_L = levels[indices]
+        target = np.stack([quantized_L] * 3, axis=-1)
+        return self._blend_colors(colors, target, p.strength)
+
+    def _viz_filled_polygons(self, polygons: list[PolygonData]) -> Any:
+        """Render filled polygons without edges."""
+        from PySide6.QtGui import QImage, QPainter, QColor, QPolygonF
+        from PySide6.QtCore import QPointF, Qt
+
+        h, w = self._image.shape[:2]
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        img.fill(Qt.GlobalColor.white)
+
+        painter = QPainter(img)
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        for poly in polygons:
+            r, g, b = poly.color_rgb
+            painter.setBrush(QColor.fromRgbF(r, g, b))
             points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
             painter.drawPolygon(points)
 

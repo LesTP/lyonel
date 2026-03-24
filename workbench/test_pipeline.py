@@ -252,6 +252,102 @@ class TestStage0Segmentation:
         assert viz.width() == 64
         assert viz.height() == 64
 
+
+class TestStage2ColorRemapping:
+    def _make_test_image(self, h=64, w=64):
+        import numpy as np
+        img = np.zeros((h, w, 3), dtype=np.uint8)
+        img[:h // 2, :, 0] = 200
+        img[h // 2:, :, 2] = 200
+        return img
+
+    def _run_through_stage2(self, qapp, params=None):
+        """Run pipeline through stages 0+1+2, return stage 2 result."""
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        p = params if params is not None else Parameters()
+        if params is None:
+            p.slic_segments = 10
+            p.min_area = 10
+        pipe.set_parameters(p)
+        results = pipe.process(from_stage=0)
+        stage2 = [r for r in results if r.stage_index == 2]
+        return pipe, stage2
+
+    def test_full_palette_changes_colors(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.color_mode = "Full Palette"
+        p.strength = 1.0
+        pipe, stage2 = self._run_through_stage2(qapp, params=p)
+        stage1 = [r for r in pipe._cache if r and r.stage_index == 1]
+        orig_colors = [poly.color_rgb for poly in stage1[0].data]
+        new_colors = [poly.color_rgb for poly in stage2[0].data]
+        assert orig_colors != new_colors
+
+    def test_strength_zero_preserves_colors(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.strength = 0.0
+        pipe, stage2 = self._run_through_stage2(qapp, params=p)
+        stage1_data = pipe._cache[1].data
+        for orig, remapped in zip(stage1_data, stage2[0].data):
+            for oc, rc in zip(orig.color_rgb, remapped.color_rgb):
+                assert oc == pytest.approx(rc, abs=1e-6)
+
+    def test_bw_produces_grey_values(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.color_mode = "B&W Values"
+        p.strength = 1.0
+        p.bw_values = 3
+        _, stage2 = self._run_through_stage2(qapp, params=p)
+        for poly in stage2[0].data:
+            r, g, b = poly.color_rgb
+            assert r == pytest.approx(g, abs=0.02)
+            assert g == pytest.approx(b, abs=0.02)
+
+    def test_two_color_produces_two_colors(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.color_mode = "Two-Color"
+        p.strength = 1.0
+        p.two_color_a = (0.0, 0.0, 0.0)
+        p.two_color_b = (1.0, 1.0, 1.0)
+        _, stage2 = self._run_through_stage2(qapp, params=p)
+        unique_colors = set()
+        for poly in stage2[0].data:
+            rounded = tuple(round(c, 2) for c in poly.color_rgb)
+            unique_colors.add(rounded)
+        assert len(unique_colors) <= 2
+
+    def test_polygon_count_and_vertices_unchanged(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.color_mode = "Full Palette"
+        p.strength = 0.5
+        pipe, stage2 = self._run_through_stage2(qapp, params=p)
+        stage1_data = pipe._cache[1].data
+        stage2_data = stage2[0].data
+        assert len(stage1_data) == len(stage2_data)
+        for orig, remapped in zip(stage1_data, stage2_data):
+            assert orig.vertices == remapped.vertices
+            assert orig.area == remapped.area
+            assert orig.region_id == remapped.region_id
+
+    def test_visualization_is_qimage(self, qapp):
+        from PySide6.QtGui import QImage
+        _, stage2 = self._run_through_stage2(qapp)
+        viz = stage2[0].visualization
+        assert isinstance(viz, QImage)
+        assert viz.width() == 64
+        assert viz.height() == 64
+
     def test_process_raises_without_image(self):
         pipe = Pipeline()
         import pytest

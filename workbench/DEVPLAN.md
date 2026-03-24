@@ -2,7 +2,7 @@
 module: workbench
 phase: 2
 phase_title: Pipeline
-step: 4 of 7
+step: 5 of 7
 mode: Code
 blocked: null
 regime: Build
@@ -28,7 +28,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 2 — Pipeline
-**Focus:** Step 4 complete — polygon extraction implemented. Next: Step 5 (Color remapping)
+**Focus:** Step 5 complete — color remapping (4 modes) implemented. Next: Step 6 (Chroma compression + QPainter render)
 **Blocked/Broken:** Nothing
 
 ---
