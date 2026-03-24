@@ -82,3 +82,12 @@ Implemented three dataclasses in `pipeline.py`: `PolygonData` (vertices, color_r
 Implemented `Pipeline` class with 4-slot cache, `set_image()` (stores image, clears all caches), `set_parameters()` (field-by-field comparison using stage annotations, returns first invalidated stage index or -1), `get_visualization()` (returns cached visualization or None), and `_invalidate_from()` (clears target stage + all downstream). Added `numpy` import to `pipeline.py`.
 
 11 new tests added to `test_pipeline.py` (18 total, all pass). Covers: set_image stores image, set_image clears caches, set_parameters returns -1 when unchanged, returns correct stage for stage-0/2 changes, returns lowest stage when multiple change, downstream invalidation preserves upstream cache, no invalidation when nothing changed, get_visualization before/after caching, out-of-range returns None.
+
+### Step 3: Stage 0 — Segmentation (SLIC + Felzenszwalb)
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `process()` method on Pipeline with stage dispatch via `_run_stage()`. `process()` catches `NotImplementedError` to stop gracefully at unimplemented stages during incremental development. Stage 0 calls `skimage.segmentation.slic()` or `felzenszwalb()` based on `algorithm` parameter. Output: LabelMap (H×W int32). Visualization: `mark_boundaries()` overlay rendered to QImage via `_viz_segmentation()`. Added `conftest.py` with session-scoped `qapp` fixture for QImage tests.
+
+5 new tests added to `test_pipeline.py` (23 total, all pass). Covers: SLIC produces correct-shape label map, SLIC segment count within tolerance, Felzenszwalb produces valid label map, visualization is QImage with correct dimensions, process() raises ValueError without image.

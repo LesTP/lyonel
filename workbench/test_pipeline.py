@@ -187,3 +187,69 @@ class TestPipelineGetVisualization:
         pipe = Pipeline()
         assert pipe.get_visualization(-1) is None
         assert pipe.get_visualization(4) is None
+
+
+class TestStage0Segmentation:
+    def _make_test_image(self, h=64, w=64):
+        import numpy as np
+        img = np.zeros((h, w, 3), dtype=np.uint8)
+        img[:h // 2, :, 0] = 200   # top half red
+        img[h // 2:, :, 2] = 200   # bottom half blue
+        return img
+
+    def test_slic_produces_label_map(self, qapp):
+        import numpy as np
+        pipe = Pipeline()
+        img = self._make_test_image()
+        pipe.set_image(img)
+        results = pipe.process(from_stage=0)
+        assert len(results) >= 1
+        label_map = results[0].data
+        assert isinstance(label_map, np.ndarray)
+        assert label_map.shape == (64, 64)
+        assert label_map.dtype == np.int32
+
+    def test_slic_segment_count(self, qapp):
+        import numpy as np
+        pipe = Pipeline()
+        img = self._make_test_image()
+        pipe.set_image(img)
+        p = Parameters()
+        p.slic_segments = 20
+        pipe.set_parameters(p)
+        results = pipe.process(from_stage=0)
+        label_map = results[0].data
+        n_segments = len(np.unique(label_map))
+        assert n_segments <= 20 + 10  # SLIC may produce slightly more
+
+    def test_felzenszwalb_produces_label_map(self, qapp):
+        import numpy as np
+        pipe = Pipeline()
+        img = self._make_test_image()
+        pipe.set_image(img)
+        p = Parameters()
+        p.algorithm = "Felzenszwalb"
+        pipe.set_parameters(p)
+        results = pipe.process(from_stage=0)
+        label_map = results[0].data
+        assert isinstance(label_map, np.ndarray)
+        assert label_map.shape == (64, 64)
+        assert label_map.dtype == np.int32
+        assert len(np.unique(label_map)) >= 1
+
+    def test_visualization_is_qimage(self, qapp):
+        from PySide6.QtGui import QImage
+        pipe = Pipeline()
+        img = self._make_test_image()
+        pipe.set_image(img)
+        results = pipe.process(from_stage=0)
+        viz = results[0].visualization
+        assert isinstance(viz, QImage)
+        assert viz.width() == 64
+        assert viz.height() == 64
+
+    def test_process_raises_without_image(self):
+        pipe = Pipeline()
+        import pytest
+        with pytest.raises(ValueError, match="No image set"):
+            pipe.process()

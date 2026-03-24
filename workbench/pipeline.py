@@ -156,3 +156,79 @@ class Pipeline:
         """Clear cache for the given stage and all downstream stages."""
         for i in range(stage, NUM_STAGES):
             self._cache[i] = None
+
+    def process(self, from_stage: int = 0) -> list[StageResult]:
+        """Run pipeline from the given stage forward. Uses cached results
+        for earlier stages. Returns list of StageResult for computed stages.
+        Raises ValueError if no image is set."""
+        if self._image is None:
+            raise ValueError("No image set — call set_image() first")
+
+        results = []
+        for stage in range(from_stage, NUM_STAGES):
+            if self._cache[stage] is not None:
+                continue
+            try:
+                result = self._run_stage(stage)
+            except NotImplementedError:
+                break
+            self._cache[stage] = result
+            results.append(result)
+        return results
+
+    def _run_stage(self, stage: int) -> StageResult:
+        """Dispatch to the appropriate stage implementation."""
+        import time
+        t0 = time.perf_counter()
+
+        if stage == 0:
+            data, viz = self._stage0_segmentation()
+        else:
+            raise NotImplementedError(f"Stage {stage} not yet implemented")
+
+        elapsed = (time.perf_counter() - t0) * 1000.0
+        return StageResult(stage_index=stage, data=data, visualization=viz,
+                           elapsed_ms=elapsed)
+
+    # --- Stage 0: Segmentation ---
+
+    def _stage0_segmentation(self) -> tuple[np.ndarray, Any]:
+        """Run SLIC or Felzenszwalb segmentation. Returns (label_map, viz)."""
+        from skimage.segmentation import slic, felzenszwalb, mark_boundaries
+
+        p = self._params
+        img = self._image
+        img_float = img.astype(np.float64) / 255.0
+
+        if p.algorithm == "Felzenszwalb":
+            labels = felzenszwalb(
+                img_float,
+                scale=p.felzenszwalb_scale,
+                sigma=p.felzenszwalb_sigma,
+                min_size=p.felzenszwalb_min_size,
+            )
+        else:
+            labels = slic(
+                img_float,
+                n_segments=p.slic_segments,
+                compactness=p.slic_compactness,
+                sigma=p.slic_sigma,
+                start_label=0,
+            )
+
+        labels = labels.astype(np.int32)
+        viz = self._viz_segmentation(img_float, labels)
+        return labels, viz
+
+    def _viz_segmentation(self, img_float: np.ndarray,
+                          labels: np.ndarray) -> Any:
+        """Render segment boundaries overlaid on the original image."""
+        from skimage.segmentation import mark_boundaries
+        from PySide6.QtGui import QImage
+
+        marked = mark_boundaries(img_float, labels, color=(1, 0, 0))
+        marked_uint8 = (np.clip(marked, 0.0, 1.0) * 255).astype(np.uint8)
+        h, w, _ = marked_uint8.shape
+        marked_rgb = np.ascontiguousarray(marked_uint8)
+        return QImage(marked_rgb.data, w, h, 3 * w,
+                      QImage.Format.Format_RGB888).copy()
