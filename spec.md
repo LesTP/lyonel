@@ -22,6 +22,16 @@ Shaders (GLSL fragment programs running on the GPU) are relevant to two steps in
 
 Drawing filled polygons batched by color is trivially handled by the GPU and is the easiest part of the stack. No changes needed here.
 
+**Drawing primitive as a configurable parameter (Phase 4+):** The segmentation pipeline produces regions with centroids, areas, bounding boxes, and principal axes — not polygons specifically. The polygon is a *rendering choice* applied to that region data, not something the segmentation step knows about. This means the render step can be extended to support other drawing primitives without touching the segmentation pipeline at all. Each primitive receives the same region data and draws differently:
+
+- **Circles** — radius derived from region area; no boundary extraction needed; gaps between shapes produce a pointillist or halftone feel depending on size
+- **Ellipses** — major/minor axes and orientation derived from the region's covariance matrix; naturally align with image structure (horizontal band → horizontal ellipses); more gestural than polygons
+- **Rectangles** — axis-aligned (Mondrian-ish grid) or rotated along the region's principal axis (brushstroke/Cubist planes)
+- **Voronoi cells** — place seeds at region centroids, render Voronoi diagram; guarantees complete coverage with no gaps; straight-edge stained-glass aesthetic
+- **Hex grid** — ignore segmentation, tile uniformly with fixed hexagons sampled at cell centers; mosaic/tile aesthetic; different pipeline (no boundary work)
+
+**Shape morphing as a drift parameter:** Representing shape as a continuous parameter from 0 (circle) to 1 (polygon) allows smooth interpolation of vertex positions — at 0 the vertices are arranged in a circle, at 1 they snap to the contour boundary. Intermediate values produce rounded polygons crystallizing from blobs, or softening back into circles. This fits naturally into the parameter drift engine in the Perpetual Transformer applications.
+
 ### A2. Chroma Compression as a Shader Pass
 
 The OKLCH chroma compressor (FR-4) is currently described as part of the color remapping pipeline. This is a natural fit for a GPU fragment shader post-processing pass: convert RGB → OKLAB → OKLCH per pixel, apply threshold/ratio/ceiling compression, convert back. The math is simple per-pixel arithmetic with no data dependencies between pixels — exactly what fragment shaders are built for. Running this on the GPU rather than CPU avoids per-polygon CPU work and would be faster and more flexible.
@@ -262,6 +272,7 @@ Beyond the core pipeline, shaders open up aesthetic possibilities that aren't cu
 | Edge bleed / ink spread | A fragment shader that softens polygon edges and bleeds color slightly across boundaries, simulating the ink absorption of screenprinting on textured paper. Creates a warmer, more analog feel vs. hard vector edges. |
 | Audio-reactive parameters | If the app ever adds a 'performance mode' (live streaming, VJing), shader uniforms for polygon distortion, color animation, or texture intensity could be driven by microphone FFT data — the same technique used in music visualizers. The chroma compression parameters are a natural mapping target: bass drives threshold, mids drive ratio. |
 | Temporal glitch / echo | A fragment shader that blends the current frame with a delayed previous frame, weighted by motion, creates a motion-trail ghost effect. Aesthetically adjacent to cubist decomposition of movement (Duchamp's Nude Descending a Staircase). Out of current scope but thematically coherent. |
+| Configurable drawing primitive | Replace polygon fills with circles, ellipses, rectangles, or Voronoi cells — all using the same segmentation output. The segmentation produces region data (centroid, area, bounding box, principal axis); the polygon is a rendering choice, not a segmentation artifact. Circles produce pointillist/halftone feel; ellipses follow image structure; Voronoi cells produce stained-glass coverage; hex grid replaces segmentation entirely with a uniform tile. Shape morphing (circle ↔ polygon as a continuous parameter) fits naturally into the drift engine. See A1 for full discussion. |
 
 ## D. Items to Resolve Before Phase 2
 
@@ -516,6 +527,7 @@ Goal: Refinement for public release.
 - Advanced segmentation options (Felzenszwalb if scoped for quality-capture mode)
 - Shader edge rendering pass (upgrade from GL_LINES — see [shader-resources.md #14](shader-resources.md#14-3d-game-shaders-for-beginners) Outlining section)
 - Texture/grain post-processing passes (paper texture, ink variation — see [shader-resources.md A5 passes](shader-resources.md#post-processing-pass-inventory))
+- **Configurable drawing primitive** — circles, ellipses, rectangles as alternatives to polygons; shape morphing as a continuous parameter; see A1 and section C for full design notes
 - Video recording if performance allows
 - Preset import/export, onboarding tutorial, UI polish
 

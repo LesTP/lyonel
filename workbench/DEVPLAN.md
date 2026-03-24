@@ -2,7 +2,7 @@
 module: workbench
 phase: 2
 phase_title: Pipeline
-step: 3 of 7
+step: 4 of 7
 mode: Code
 blocked: null
 regime: Build
@@ -28,7 +28,7 @@ review_done: false
 ## Current Status
 
 **Phase:** 2 — Pipeline
-**Focus:** Step 1 complete — dataclasses implemented. Next: Step 2 (Pipeline skeleton)
+**Focus:** Step 4 complete — polygon extraction implemented. Next: Step 5 (Color remapping)
 **Blocked/Broken:** Nothing
 
 ---

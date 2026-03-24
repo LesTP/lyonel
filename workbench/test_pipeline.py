@@ -2,6 +2,8 @@
 
 from dataclasses import fields
 
+import pytest
+
 from pipeline import Parameters, Pipeline, PolygonData, StageResult
 
 
@@ -94,8 +96,10 @@ class TestParameters:
     def test_mutable_defaults_independent(self):
         p1 = Parameters()
         p2 = Parameters()
-        assert p1.two_color_a is not p2.two_color_a or p1.two_color_a == p2.two_color_a
-        assert p1.edge_color == p2.edge_color
+        p1.two_color_a = (1.0, 1.0, 1.0)
+        assert p2.two_color_a == (0.0, 0.0, 0.0)
+        p1.edge_color = (0.5, 0.5, 0.5)
+        assert p2.edge_color == (0.0, 0.0, 0.0)
 
 
 class TestPipelineSetImage:
@@ -253,3 +257,91 @@ class TestStage0Segmentation:
         import pytest
         with pytest.raises(ValueError, match="No image set"):
             pipe.process()
+
+
+class TestStage1PolygonExtraction:
+    def _make_test_image(self, h=64, w=64):
+        import numpy as np
+        img = np.zeros((h, w, 3), dtype=np.uint8)
+        img[:h // 2, :, 0] = 200
+        img[h // 2:, :, 2] = 200
+        return img
+
+    def _run_through_stage1(self, qapp, params=None):
+        """Run pipeline through stages 0+1, return stage 1 result."""
+        pipe = Pipeline()
+        pipe.set_image(self._make_test_image())
+        p = params if params is not None else Parameters()
+        if params is None:
+            p.slic_segments = 10
+            p.min_area = 10
+        pipe.set_parameters(p)
+        results = pipe.process(from_stage=0)
+        stage1 = [r for r in results if r.stage_index == 1]
+        return pipe, stage1
+
+    def test_produces_polygon_list(self, qapp):
+        _, stage1 = self._run_through_stage1(qapp)
+        assert len(stage1) == 1
+        polygons = stage1[0].data
+        assert isinstance(polygons, list)
+        assert len(polygons) > 0
+
+    def test_polygon_has_required_fields(self, qapp):
+        _, stage1 = self._run_through_stage1(qapp)
+        poly = stage1[0].data[0]
+        assert isinstance(poly, PolygonData)
+        assert len(poly.vertices) >= 3
+        assert len(poly.color_rgb) == 3
+        assert all(0.0 <= c <= 1.0 for c in poly.color_rgb)
+        assert poly.area > 0
+        assert isinstance(poly.region_id, int)
+
+    def test_min_area_filters_small_polygons(self, qapp):
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 5000
+        _, stage1 = self._run_through_stage1(qapp, params=p)
+        polygons = stage1[0].data
+        for poly in polygons:
+            assert poly.area >= 5000
+
+    def test_convexify_produces_convex_hulls(self, qapp):
+        import cv2
+        import numpy as np
+        p = Parameters()
+        p.slic_segments = 10
+        p.min_area = 10
+        p.convexify = True
+        _, stage1 = self._run_through_stage1(qapp, params=p)
+        for poly in stage1[0].data:
+            pts = np.array(poly.vertices, dtype=np.float32).reshape(-1, 1, 2)
+            hull = cv2.convexHull(pts)
+            hull_area = cv2.contourArea(hull)
+            poly_area = cv2.contourArea(pts)
+            assert poly_area == pytest.approx(hull_area, rel=0.01)
+
+    def test_higher_epsilon_reduces_polygon_vertices(self, qapp):
+        p_low = Parameters()
+        p_low.slic_segments = 10
+        p_low.min_area = 10
+        p_low.epsilon = 1.0
+        _, stage1_low = self._run_through_stage1(qapp, params=p_low)
+        total_verts_low = sum(len(p.vertices) for p in stage1_low[0].data)
+
+        p_high = Parameters()
+        p_high.slic_segments = 10
+        p_high.min_area = 10
+        p_high.epsilon = 10.0
+        _, stage1_high = self._run_through_stage1(qapp, params=p_high)
+        total_verts_high = sum(len(p.vertices) for p in stage1_high[0].data)
+
+        assert total_verts_high <= total_verts_low
+
+    def test_visualization_is_qimage(self, qapp):
+        from PySide6.QtGui import QImage
+        _, stage1 = self._run_through_stage1(qapp)
+        viz = stage1[0].visualization
+        assert isinstance(viz, QImage)
+        assert viz.width() == 64
+        assert viz.height() == 64

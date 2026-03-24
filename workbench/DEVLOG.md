@@ -91,3 +91,12 @@ Implemented `Pipeline` class with 4-slot cache, `set_image()` (stores image, cle
 Implemented `process()` method on Pipeline with stage dispatch via `_run_stage()`. `process()` catches `NotImplementedError` to stop gracefully at unimplemented stages during incremental development. Stage 0 calls `skimage.segmentation.slic()` or `felzenszwalb()` based on `algorithm` parameter. Output: LabelMap (H×W int32). Visualization: `mark_boundaries()` overlay rendered to QImage via `_viz_segmentation()`. Added `conftest.py` with session-scoped `qapp` fixture for QImage tests.
 
 5 new tests added to `test_pipeline.py` (23 total, all pass). Covers: SLIC produces correct-shape label map, SLIC segment count within tolerance, Felzenszwalb produces valid label map, visualization is QImage with correct dimensions, process() raises ValueError without image.
+
+### Step 4: Stage 1 — Polygon extraction (OpenCV contours + Douglas-Peucker)
+- **Mode:** Code
+- **Outcome:** complete
+- **Contract changes:** none
+
+Implemented `_stage1_polygon_extraction()`: iterates over unique region IDs in the label map, extracts contours via `cv2.findContours()`, simplifies with `cv2.approxPolyDP(epsilon)`, computes area and average color from source image, filters by `min_area`, optionally applies `cv2.convexHull()`. Output: `list[PolygonData]`. Visualization: polygon wireframes on white background via QPainter. Also removed unused `_stage()` helper (review finding #2) and fixed tautological assertion in `test_mutable_defaults_independent` (review finding #1). Added configurable drawing primitive extension point to ARCHITECTURE.md (from spec.md A1 review).
+
+6 new tests added to `test_pipeline.py` (29 total, all pass). Covers: produces polygon list, required fields present and valid, min_area filtering, convexify produces convex hulls, higher epsilon reduces vertex count, visualization is QImage. Tests use `slic_segments=10` and `min_area=10` for 64×64 test images to produce viable polygons.

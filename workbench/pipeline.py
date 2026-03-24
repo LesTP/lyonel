@@ -34,10 +34,6 @@ class StageResult:
 
 # --- Parameters ---
 
-def _stage(n: int) -> dict:
-    """Shorthand for stage metadata annotation."""
-    return field(metadata={"stage": n})
-
 
 def _stage_default(n: int, default):
     """Stage annotation with a default value."""
@@ -183,6 +179,8 @@ class Pipeline:
 
         if stage == 0:
             data, viz = self._stage0_segmentation()
+        elif stage == 1:
+            data, viz = self._stage1_polygon_extraction()
         else:
             raise NotImplementedError(f"Stage {stage} not yet implemented")
 
@@ -232,3 +230,75 @@ class Pipeline:
         marked_rgb = np.ascontiguousarray(marked_uint8)
         return QImage(marked_rgb.data, w, h, 3 * w,
                       QImage.Format.Format_RGB888).copy()
+
+    # --- Stage 1: Polygon Extraction ---
+
+    def _stage1_polygon_extraction(self) -> tuple[list[PolygonData], Any]:
+        """Extract polygons from label map via OpenCV contours + Douglas-Peucker."""
+        import cv2
+
+        p = self._params
+        label_map = self._cache[0].data
+        img_float = self._image.astype(np.float64) / 255.0
+
+        polygons: list[PolygonData] = []
+        region_ids = np.unique(label_map)
+
+        for rid in region_ids:
+            mask = (label_map == rid).astype(np.uint8) * 255
+            contours, _ = cv2.findContours(
+                mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
+            if not contours:
+                continue
+
+            contour = max(contours, key=cv2.contourArea)
+            area = cv2.contourArea(contour)
+            if area < p.min_area:
+                continue
+
+            simplified = cv2.approxPolyDP(contour, p.epsilon, closed=True)
+            if len(simplified) < 3:
+                continue
+
+            if p.convexify:
+                simplified = cv2.convexHull(simplified)
+
+            vertices = [(float(pt[0][0]), float(pt[0][1]))
+                        for pt in simplified]
+
+            region_mask = label_map == rid
+            region_pixels = img_float[region_mask]
+            avg_color = tuple(float(c) for c in region_pixels.mean(axis=0))
+
+            polygons.append(PolygonData(
+                vertices=vertices,
+                color_rgb=avg_color,
+                area=float(area),
+                region_id=int(rid),
+            ))
+
+        viz = self._viz_polygons(polygons)
+        return polygons, viz
+
+    def _viz_polygons(self, polygons: list[PolygonData]) -> Any:
+        """Render polygon wireframes on white background."""
+        from PySide6.QtGui import QImage, QPainter, QPen, QPolygonF
+        from PySide6.QtCore import QPointF, Qt
+
+        h, w = self._image.shape[:2]
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        img.fill(Qt.GlobalColor.white)
+
+        painter = QPainter(img)
+        pen = QPen(Qt.GlobalColor.black)
+        pen.setWidthF(1.0)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        for poly in polygons:
+            points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
+            painter.drawPolygon(points)
+
+        painter.end()
+        return img
