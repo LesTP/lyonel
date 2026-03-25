@@ -6,8 +6,9 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QSplitter, QToolBar, QStatusBar
 
 from widgets import ImageViewer, TAB_NAMES, CollapsibleGroup, ParameterPanel
-from widgets import LabeledSlider, FloatSlider
+from widgets import LabeledSlider, FloatSlider, ColorPickerButton
 from main import MainWindow
+from pipeline import Parameters
 
 
 # --- ImageViewer ---
@@ -248,3 +249,210 @@ class TestParameterPanel:
         panel.parameters_changed.connect(lambda: received.append(True))
         panel.convexify.setChecked(True)
         assert len(received) >= 1
+
+
+# --- ColorPickerButton ---
+
+class TestColorPickerButton:
+
+    def test_default_color(self, qapp):
+        cp = ColorPickerButton("Test", (0.5, 0.25, 0.75))
+        r, g, b = cp.color()
+        assert abs(r - 0.5) < 0.01
+        assert abs(g - 0.25) < 0.01
+        assert abs(b - 0.75) < 0.01
+
+    def test_set_color(self, qapp):
+        cp = ColorPickerButton("Test", (0.0, 0.0, 0.0))
+        cp.setColor((1.0, 0.5, 0.0))
+        r, g, b = cp.color()
+        assert abs(r - 1.0) < 0.01
+        assert abs(g - 0.5) < 0.01
+        assert abs(b - 0.0) < 0.01
+
+
+# --- ParameterPanel Stage 2 (Color) ---
+
+class TestParameterPanelStage2:
+
+    def test_color_mode_defaults(self, qapp):
+        panel = ParameterPanel()
+        assert panel.color_mode.currentText() == "Full Palette"
+        assert panel.palette_combo.currentText() == "Feininger"
+        assert panel.color_assignment.currentText() == "By content"
+        assert panel.strength.value() == 80
+        assert panel.bw_values.value() == 3
+
+    def test_full_palette_visibility(self, qapp):
+        panel = ParameterPanel()
+        panel.color_mode.setCurrentText("Full Palette")
+        assert not panel._palette_row.isHidden()
+        assert panel.bw_values.isHidden()
+        assert panel.two_color_a.isHidden()
+        assert panel.two_color_b.isHidden()
+        assert panel.three_color_a.isHidden()
+        assert panel.three_color_b.isHidden()
+        assert panel.three_color_c.isHidden()
+
+    def test_two_color_visibility(self, qapp):
+        panel = ParameterPanel()
+        panel.color_mode.setCurrentText("Two-Color")
+        assert panel._palette_row.isHidden()
+        assert panel.bw_values.isHidden()
+        assert not panel.two_color_a.isHidden()
+        assert not panel.two_color_b.isHidden()
+        assert panel.three_color_a.isHidden()
+
+    def test_three_color_visibility(self, qapp):
+        panel = ParameterPanel()
+        panel.color_mode.setCurrentText("Three-Color")
+        assert panel._palette_row.isHidden()
+        assert panel.bw_values.isHidden()
+        assert panel.two_color_a.isHidden()
+        assert not panel.three_color_a.isHidden()
+        assert not panel.three_color_b.isHidden()
+        assert not panel.three_color_c.isHidden()
+
+    def test_bw_visibility(self, qapp):
+        panel = ParameterPanel()
+        panel.color_mode.setCurrentText("B&W Values")
+        assert panel._palette_row.isHidden()
+        assert not panel.bw_values.isHidden()
+        assert panel.two_color_a.isHidden()
+        assert panel.three_color_a.isHidden()
+
+    def test_color_mode_signal(self, qapp):
+        panel = ParameterPanel()
+        received = []
+        panel.parameters_changed.connect(lambda: received.append(True))
+        panel.color_mode.setCurrentText("Two-Color")
+        assert len(received) >= 1
+
+    def test_two_color_defaults(self, qapp):
+        panel = ParameterPanel()
+        r, g, b = panel.two_color_a.color()
+        assert abs(r) < 0.01 and abs(g) < 0.01 and abs(b) < 0.01
+        r2, g2, b2 = panel.two_color_b.color()
+        assert abs(r2 - 0.8) < 0.01
+
+
+# --- ParameterPanel Stage 3 (Chroma & Render) ---
+
+class TestParameterPanelStage3:
+
+    def test_chroma_defaults(self, qapp):
+        panel = ParameterPanel()
+        assert panel.chroma_enable.isChecked()
+        assert abs(panel.chroma_threshold.value() - 0.10) < 0.01
+        assert abs(panel.chroma_ratio.value() - 2.0) < 0.01
+        assert abs(panel.chroma_ceiling.value() - 0.15) < 0.01
+
+    def test_edge_defaults(self, qapp):
+        panel = ParameterPanel()
+        assert abs(panel.edge_thickness.value() - 1.0) < 0.01
+        r, g, b = panel.edge_color.color()
+        assert abs(r) < 0.01 and abs(g) < 0.01 and abs(b) < 0.01
+
+    def test_bg_color_default(self, qapp):
+        panel = ParameterPanel()
+        r, g, b = panel.bg_color.color()
+        assert abs(r - 1.0) < 0.01 and abs(g - 1.0) < 0.01 and abs(b - 1.0) < 0.01
+
+    def test_chroma_signal(self, qapp):
+        panel = ParameterPanel()
+        received = []
+        panel.parameters_changed.connect(lambda: received.append(True))
+        panel.chroma_enable.setChecked(False)
+        assert len(received) >= 1
+
+
+# --- Parameters round-trip ---
+
+class TestParametersRoundTrip:
+
+    def test_get_parameters_returns_defaults(self, qapp):
+        panel = ParameterPanel()
+        p = panel.get_parameters()
+        assert isinstance(p, Parameters)
+        assert p.algorithm == "SLIC"
+        assert p.slic_segments == 200
+        assert p.color_mode == "Full Palette"
+        assert p.palette == "Feininger"
+        assert abs(p.strength - 0.80) < 0.01
+        assert p.chroma_enable is True
+
+    def test_set_then_get_roundtrip(self, qapp):
+        panel = ParameterPanel()
+        p = Parameters(
+            algorithm="Felzenszwalb",
+            slic_segments=500,
+            slic_compactness=50,
+            slic_sigma=2.5,
+            felzenszwalb_scale=200,
+            felzenszwalb_sigma=1.5,
+            felzenszwalb_min_size=100,
+            epsilon=5.0,
+            min_area=500,
+            convexify=True,
+            color_mode="Two-Color",
+            palette="Rothko",
+            strength=0.60,
+            color_assignment="By size",
+            bw_values=4,
+            two_color_a=(0.1, 0.2, 0.3),
+            two_color_b=(0.4, 0.5, 0.6),
+            three_color_a=(0.7, 0.8, 0.9),
+            three_color_b=(0.1, 0.1, 0.1),
+            three_color_c=(0.5, 0.5, 0.5),
+            chroma_enable=False,
+            chroma_threshold=0.20,
+            chroma_ratio=5.0,
+            chroma_ceiling=0.25,
+            edge_thickness=3.0,
+            edge_color=(1.0, 0.0, 0.0),
+            background_color=(0.5, 0.5, 0.5),
+        )
+        panel.set_parameters(p)
+        result = panel.get_parameters()
+
+        assert result.algorithm == "Felzenszwalb"
+        assert result.felzenszwalb_scale == 200
+        assert abs(result.felzenszwalb_sigma - 1.5) < 0.1
+        assert result.felzenszwalb_min_size == 100
+        assert abs(result.epsilon - 5.0) < 0.5
+        assert result.min_area == 500
+        assert result.convexify is True
+        assert result.color_mode == "Two-Color"
+        assert result.color_assignment == "By size"
+        assert abs(result.strength - 0.60) < 0.02
+        assert result.bw_values == 4
+        assert abs(result.two_color_a[0] - 0.1) < 0.01
+        assert result.chroma_enable is False
+        assert abs(result.chroma_threshold - 0.20) < 0.01
+        assert abs(result.chroma_ratio - 5.0) < 0.1
+        assert abs(result.chroma_ceiling - 0.25) < 0.01
+        assert abs(result.edge_thickness - 3.0) < 0.1
+        assert abs(result.edge_color[0] - 1.0) < 0.01
+        assert abs(result.background_color[0] - 0.5) < 0.01
+
+    def test_set_parameters_triggers_visibility(self, qapp):
+        panel = ParameterPanel()
+        p = Parameters(color_mode="Two-Color")
+        panel.set_parameters(p)
+        assert panel._palette_row.isHidden()
+        assert not panel.two_color_a.isHidden()
+        assert not panel.two_color_b.isHidden()
+        assert panel.three_color_a.isHidden()
+        assert panel.bw_values.isHidden()
+
+    def test_set_parameters_emits_single_signal(self, qapp):
+        panel = ParameterPanel()
+        received = []
+        panel.parameters_changed.connect(lambda: received.append(True))
+        p = Parameters(
+            algorithm="Felzenszwalb",
+            color_mode="Three-Color",
+            chroma_enable=False,
+        )
+        panel.set_parameters(p)
+        assert len(received) == 1

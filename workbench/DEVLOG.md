@@ -168,3 +168,16 @@ Stage 1 (Polygon Extraction): Epsilon float slider (0.5–20.0, step 0.5), Min a
 All widget changes emit `parameters_changed` signal. Updated `main.py` to use real `ParameterPanel` instead of stub `QWidget`. 20 new tests (33 total in `test_ui.py`).
 
 **Gotcha:** Qt `isVisible()` returns `False` for widgets whose parent is not shown on screen. Use `isHidden()` instead for off-screen visibility assertions in tests.
+
+### Step 3: Color & Chroma panels with mode switching
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added `ColorPickerButton` widget to `widgets.py` — QPushButton swatch that opens `QColorDialog`, with `color() -> tuple[float,float,float]` and `setColor()` API. Replaced placeholder Stage 2 and Stage 3 `CollapsibleGroup` sections with full implementations.
+
+Stage 2 (Color): Mode QComboBox (Full Palette / Two-Color / Three-Color / B&W Values) with `_on_color_mode_changed` controlling conditional visibility — palette combo shown only in Full Palette mode, B&W values slider only in B&W, two-color pickers only in Two-Color, three-color pickers only in Three-Color. Color assignment combo (By content / By position / By size) and Strength slider (0–100%, mapped to 0.0–1.0 in Parameters) always visible.
+
+Stage 3 (Chroma & Render): Chroma enable checkbox, threshold (0.00–0.30, step 0.01), ratio (1.0–10.0), ceiling (0.01–0.30) float sliders, edge thickness (0.0–5.0), edge color and background color pickers. All signals wired to `parameters_changed`.
+
+Added `get_parameters()` → full `Parameters` dataclass and `set_parameters(Parameters)` for round-trip load. Strength stored as integer percentage in slider, converted to/from float on get/set. 15 new tests (48 total).

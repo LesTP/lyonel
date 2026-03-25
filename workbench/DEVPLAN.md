@@ -2,7 +2,7 @@
 module: workbench
 phase: 3
 phase_title: UI
-step: 2 of 7
+step: 3 of 7
 mode: Build
 blocked: null
 regime: Build
@@ -30,8 +30,8 @@ review_done: false
 ## Current Status
 
 **Phase:** 3 — UI
-**Step:** 2 of 7 — complete, ready to begin Step 3
-**Focus:** Parameter panel Stages 2–3
+**Step:** 3 of 7 — complete, ready to begin Step 4
+**Focus:** Toolbar + file I/O
 **Blocked/Broken:** Nothing
 
 ---
