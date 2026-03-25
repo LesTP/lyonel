@@ -203,7 +203,7 @@ class Pipeline:
 
     def _stage0_segmentation(self) -> tuple[np.ndarray, Any]:
         """Run SLIC or Felzenszwalb segmentation. Returns (label_map, viz)."""
-        from skimage.segmentation import slic, felzenszwalb, mark_boundaries
+        from skimage.segmentation import slic, felzenszwalb
 
         p = self._params
         img = self._image
@@ -314,60 +314,6 @@ class Pipeline:
         painter.end()
         return img
 
-    # --- Stage 3: Chroma Compression + Render ---
-
-    def _stage3_render(self) -> tuple[Any, Any]:
-        """Apply optional chroma compression, then render final output."""
-        from color_science import (srgb_to_oklab, oklab_to_srgb,
-                                   oklab_to_oklch, oklch_to_oklab,
-                                   compress_chroma)
-        from PySide6.QtGui import QImage, QPainter, QColor, QPen, QPolygonF
-        from PySide6.QtCore import QPointF, Qt
-
-        p = self._params
-        polygons: list[PolygonData] = self._cache[2].data
-
-        if p.chroma_enable and polygons:
-            colors = np.array([poly.color_rgb for poly in polygons])
-            lch = oklab_to_oklch(srgb_to_oklab(colors))
-            lch_compressed = compress_chroma(
-                lch, p.chroma_threshold, p.chroma_ratio, p.chroma_ceiling)
-            compressed_rgb = oklab_to_srgb(oklch_to_oklab(lch_compressed))
-            polygons = [
-                PolygonData(
-                    vertices=poly.vertices,
-                    color_rgb=tuple(float(c) for c in compressed_rgb[i]),
-                    area=poly.area,
-                    region_id=poly.region_id,
-                )
-                for i, poly in enumerate(polygons)
-            ]
-
-        h, w = self._image.shape[:2]
-        img = QImage(w, h, QImage.Format.Format_RGB888)
-        bg = p.background_color
-        img.fill(QColor.fromRgbF(bg[0], bg[1], bg[2]))
-
-        painter = QPainter(img)
-
-        has_edges = p.edge_thickness > 0.0
-        if has_edges:
-            er, eg, eb = p.edge_color
-            pen = QPen(QColor.fromRgbF(er, eg, eb))
-            pen.setWidthF(p.edge_thickness)
-            painter.setPen(pen)
-        else:
-            painter.setPen(Qt.PenStyle.NoPen)
-
-        for poly in polygons:
-            r, g, b = poly.color_rgb
-            painter.setBrush(QColor.fromRgbF(r, g, b))
-            points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
-            painter.drawPolygon(points)
-
-        painter.end()
-        return img, img
-
     # --- Stage 2: Color Remapping ---
 
     def _stage2_color_remapping(self) -> tuple[list[PolygonData], Any]:
@@ -461,14 +407,16 @@ class Pipeline:
 
     def _remap_bw(self, colors: np.ndarray, p: Parameters) -> np.ndarray:
         """Quantize to N discrete grey levels based on OKLAB lightness."""
-        from color_science import srgb_to_oklab
+        from color_science import srgb_to_oklab, oklab_to_srgb
         L = srgb_to_oklab(colors)[:, 0]
         n = p.bw_values
         levels = np.linspace(0.0, 1.0, n)
         indices = np.argmin(np.abs(L[:, np.newaxis] - levels[np.newaxis, :]),
                             axis=1)
         quantized_L = levels[indices]
-        target = np.stack([quantized_L] * 3, axis=-1)
+        zeros = np.zeros_like(quantized_L)
+        target_lab = np.stack([quantized_L, zeros, zeros], axis=-1)
+        target = oklab_to_srgb(target_lab)
         return self._blend_colors(colors, target, p.strength)
 
     def _viz_filled_polygons(self, polygons: list[PolygonData]) -> Any:
@@ -491,3 +439,57 @@ class Pipeline:
 
         painter.end()
         return img
+
+    # --- Stage 3: Chroma Compression + Render ---
+
+    def _stage3_render(self) -> tuple[Any, Any]:
+        """Apply optional chroma compression, then render final output."""
+        from color_science import (srgb_to_oklab, oklab_to_srgb,
+                                   oklab_to_oklch, oklch_to_oklab,
+                                   compress_chroma)
+        from PySide6.QtGui import QImage, QPainter, QColor, QPen, QPolygonF
+        from PySide6.QtCore import QPointF, Qt
+
+        p = self._params
+        polygons: list[PolygonData] = self._cache[2].data
+
+        if p.chroma_enable and polygons:
+            colors = np.array([poly.color_rgb for poly in polygons])
+            lch = oklab_to_oklch(srgb_to_oklab(colors))
+            lch_compressed = compress_chroma(
+                lch, p.chroma_threshold, p.chroma_ratio, p.chroma_ceiling)
+            compressed_rgb = oklab_to_srgb(oklch_to_oklab(lch_compressed))
+            polygons = [
+                PolygonData(
+                    vertices=poly.vertices,
+                    color_rgb=tuple(float(c) for c in compressed_rgb[i]),
+                    area=poly.area,
+                    region_id=poly.region_id,
+                )
+                for i, poly in enumerate(polygons)
+            ]
+
+        h, w = self._image.shape[:2]
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        bg = p.background_color
+        img.fill(QColor.fromRgbF(bg[0], bg[1], bg[2]))
+
+        painter = QPainter(img)
+
+        has_edges = p.edge_thickness > 0.0
+        if has_edges:
+            er, eg, eb = p.edge_color
+            pen = QPen(QColor.fromRgbF(er, eg, eb))
+            pen.setWidthF(p.edge_thickness)
+            painter.setPen(pen)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+
+        for poly in polygons:
+            r, g, b = poly.color_rgb
+            painter.setBrush(QColor.fromRgbF(r, g, b))
+            points = QPolygonF([QPointF(x, y) for x, y in poly.vertices])
+            painter.drawPolygon(points)
+
+        painter.end()
+        return img, img.copy()

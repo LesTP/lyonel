@@ -127,3 +127,14 @@ Implemented `_stage3_render()`: optionally applies `compress_chroma()` from `col
 Added prerequisite auto-run to `process()`: when `process(from_stage=N)` is called with N>0 and stages 0..N-1 are not cached, they are automatically computed first (review finding #3). Uses direct `_run_stage()` calls rather than recursive `process()` to avoid running stages beyond the prerequisite range.
 
 5 new integration tests added to `test_pipeline.py` (45 total, all pass). Covers: `get_visualization()` returns QImage for all 4 stages after full process, second `process()` call returns empty list (cache reuse, review finding #4), parameter change invalidates correctly and only re-runs affected stages, prerequisite auto-run when calling `process(from_stage=2)` without cached prerequisites, all 4 color modes produce valid QImage output.
+
+### Phase 2 Review
+- **Mode:** Review
+- **Outcome:** complete
+- **Contract changes:** none
+
+Phase review (automated + manual) found 0 must-fix, 3 warnings, 3 informational, 2 should-fix, 3 optional. Applied all warnings: W1 (`test_chroma_disable` was no-op — rewritten as chroma-on vs chroma-off comparison), W2 (`_stage3_render` shared mutable QImage — fixed with `.copy()`), W3 (`_remap_bw` used OKLAB L as sRGB grey — fixed with `oklab_to_srgb` conversion). Applied should-fix: S1 (reordered stage methods to 0→1→2→3), S2 (extracted `_make_test_image` to module-level helper). Also fixed O2 (unused `mark_boundaries` import in `_stage0_segmentation`). 86 tests pass after all fixes.
+
+### Phase 2 Summary
+
+Implemented `pipeline.py` — 4-stage cached pipeline (segmentation → polygon extraction → color remapping → chroma compression + render). Pipeline class with `set_image()`, `set_parameters()` (per-field cache invalidation via stage annotations), `process()` (with prerequisite auto-run), `get_visualization()`. Parameters dataclass (24 fields across 4 stages). SLIC/Felzenszwalb segmentation, OpenCV contour extraction + Douglas-Peucker simplification, 4 color modes (Full Palette, Two-Color, Three-Color, B&W Values), chroma compression in OKLCH space, QPainter rendering. 45 pipeline tests + `conftest.py` (session-scoped qapp fixture). No architecture drift.

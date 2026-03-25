@@ -198,7 +198,7 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 | Phase | Files | Status |
 |-------|-------|--------|
 | 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **Phase 1 complete** |
-| 2 — Pipeline | `pipeline.py` | Planned |
+| 2 — Pipeline | `pipeline.py` | **Phase 2 complete** |
 | 3 — UI | `widgets.py`, `main.py` | Planned |
 
 ## Extension Points

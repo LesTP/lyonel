@@ -2,9 +2,18 @@
 
 from dataclasses import fields
 
+import numpy as np
 import pytest
 
 from pipeline import Parameters, Pipeline, PolygonData, StageResult
+
+
+def _make_test_image(h=64, w=64):
+    """Create a simple two-color test image for pipeline tests."""
+    img = np.zeros((h, w, 3), dtype=np.uint8)
+    img[:h // 2, :, 0] = 200   # top half red
+    img[h // 2:, :, 2] = 200   # bottom half blue
+    return img
 
 
 class TestPolygonData:
@@ -104,16 +113,13 @@ class TestParameters:
 
 class TestPipelineSetImage:
     def test_stores_image(self):
-        import numpy as np
         pipe = Pipeline()
         img = np.zeros((10, 10, 3), dtype=np.uint8)
         pipe.set_image(img)
         assert pipe._image is img
 
     def test_clears_all_caches(self):
-        import numpy as np
         pipe = Pipeline()
-        # Manually populate caches to verify they get cleared
         for i in range(4):
             pipe._cache[i] = StageResult(i, None, None, 0.0)
         img = np.zeros((10, 10, 3), dtype=np.uint8)
@@ -194,17 +200,9 @@ class TestPipelineGetVisualization:
 
 
 class TestStage0Segmentation:
-    def _make_test_image(self, h=64, w=64):
-        import numpy as np
-        img = np.zeros((h, w, 3), dtype=np.uint8)
-        img[:h // 2, :, 0] = 200   # top half red
-        img[h // 2:, :, 2] = 200   # bottom half blue
-        return img
-
     def test_slic_produces_label_map(self, qapp):
-        import numpy as np
         pipe = Pipeline()
-        img = self._make_test_image()
+        img = _make_test_image()
         pipe.set_image(img)
         results = pipe.process(from_stage=0)
         assert len(results) >= 1
@@ -214,9 +212,8 @@ class TestStage0Segmentation:
         assert label_map.dtype == np.int32
 
     def test_slic_segment_count(self, qapp):
-        import numpy as np
         pipe = Pipeline()
-        img = self._make_test_image()
+        img = _make_test_image()
         pipe.set_image(img)
         p = Parameters()
         p.slic_segments = 20
@@ -227,9 +224,8 @@ class TestStage0Segmentation:
         assert n_segments <= 20 + 10  # SLIC may produce slightly more
 
     def test_felzenszwalb_produces_label_map(self, qapp):
-        import numpy as np
         pipe = Pipeline()
-        img = self._make_test_image()
+        img = _make_test_image()
         pipe.set_image(img)
         p = Parameters()
         p.algorithm = "Felzenszwalb"
@@ -244,7 +240,7 @@ class TestStage0Segmentation:
     def test_visualization_is_qimage(self, qapp):
         from PySide6.QtGui import QImage
         pipe = Pipeline()
-        img = self._make_test_image()
+        img = _make_test_image()
         pipe.set_image(img)
         results = pipe.process(from_stage=0)
         viz = results[0].visualization
@@ -254,13 +250,6 @@ class TestStage0Segmentation:
 
 
 class TestIntegration:
-    def _make_test_image(self, h=64, w=64):
-        import numpy as np
-        img = np.zeros((h, w, 3), dtype=np.uint8)
-        img[:h // 2, :, 0] = 200
-        img[h // 2:, :, 2] = 200
-        return img
-
     def _default_params(self):
         p = Parameters()
         p.slic_segments = 10
@@ -270,7 +259,7 @@ class TestIntegration:
     def test_get_visualization_all_stages(self, qapp):
         from PySide6.QtGui import QImage
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         pipe.set_parameters(self._default_params())
         pipe.process()
         for stage in range(4):
@@ -281,7 +270,7 @@ class TestIntegration:
 
     def test_second_process_returns_empty(self, qapp):
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         pipe.set_parameters(self._default_params())
         results1 = pipe.process()
         assert len(results1) == 4
@@ -290,7 +279,7 @@ class TestIntegration:
 
     def test_param_change_invalidates_correctly(self, qapp):
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         pipe.set_parameters(self._default_params())
         pipe.process()
         assert all(c is not None for c in pipe._cache)
@@ -310,7 +299,7 @@ class TestIntegration:
 
     def test_prerequisite_auto_run(self, qapp):
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         pipe.set_parameters(self._default_params())
         results = pipe.process(from_stage=2)
         assert all(c is not None for c in pipe._cache)
@@ -322,7 +311,7 @@ class TestIntegration:
         from PySide6.QtGui import QImage
         for mode in ["Full Palette", "Two-Color", "Three-Color", "B&W Values"]:
             pipe = Pipeline()
-            pipe.set_image(self._make_test_image())
+            pipe.set_image(_make_test_image())
             p = self._default_params()
             p.color_mode = mode
             pipe.set_parameters(p)
@@ -333,17 +322,10 @@ class TestIntegration:
 
 
 class TestStage3Render:
-    def _make_test_image(self, h=64, w=64):
-        import numpy as np
-        img = np.zeros((h, w, 3), dtype=np.uint8)
-        img[:h // 2, :, 0] = 200
-        img[h // 2:, :, 2] = 200
-        return img
-
     def _run_full_pipeline(self, qapp, params=None):
         """Run pipeline through all 4 stages."""
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         p = params if params is not None else Parameters()
         if params is None:
             p.slic_segments = 10
@@ -363,18 +345,27 @@ class TestStage3Render:
         assert output.height() == 64
 
     def test_chroma_disable_skips_compression(self, qapp):
-        p = Parameters()
-        p.slic_segments = 10
-        p.min_area = 10
-        p.chroma_enable = False
-        pipe, stage3 = self._run_full_pipeline(qapp, params=p)
-        stage2_colors = [poly.color_rgb for poly in pipe._cache[2].data]
-        from color_science import srgb_to_oklab, oklab_to_oklch
-        import numpy as np
-        lch = oklab_to_oklch(srgb_to_oklab(np.array(stage2_colors)))
-        high_chroma = lch[:, 1] > p.chroma_ceiling
-        if high_chroma.any():
-            assert True
+        from PySide6.QtGui import QImage
+        p_off = Parameters()
+        p_off.slic_segments = 10
+        p_off.min_area = 10
+        p_off.chroma_enable = False
+        _, stage3_off = self._run_full_pipeline(qapp, params=p_off)
+
+        p_on = Parameters()
+        p_on.slic_segments = 10
+        p_on.min_area = 10
+        p_on.chroma_enable = True
+        p_on.chroma_threshold = 0.0
+        p_on.chroma_ratio = 10.0
+        p_on.chroma_ceiling = 0.01
+        _, stage3_on = self._run_full_pipeline(qapp, params=p_on)
+
+        img_off = stage3_off[0].data
+        img_on = stage3_on[0].data
+        assert isinstance(img_off, QImage)
+        assert isinstance(img_on, QImage)
+        assert img_off != img_on
 
     def test_edge_thickness_zero_no_edges(self, qapp):
         from PySide6.QtGui import QImage
@@ -389,10 +380,9 @@ class TestStage3Render:
         assert isinstance(output, QImage)
 
     def test_end_to_end_image_in_qimage_out(self, qapp):
-        import numpy as np
         from PySide6.QtGui import QImage
         pipe = Pipeline()
-        img = self._make_test_image()
+        img = _make_test_image()
         pipe.set_image(img)
         p = Parameters()
         p.slic_segments = 10
@@ -406,7 +396,7 @@ class TestStage3Render:
 
     def test_cached_stage_reuse(self, qapp):
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         p = Parameters()
         p.slic_segments = 10
         p.min_area = 10
@@ -431,17 +421,10 @@ class TestStage3Render:
 
 
 class TestStage2ColorRemapping:
-    def _make_test_image(self, h=64, w=64):
-        import numpy as np
-        img = np.zeros((h, w, 3), dtype=np.uint8)
-        img[:h // 2, :, 0] = 200
-        img[h // 2:, :, 2] = 200
-        return img
-
     def _run_through_stage2(self, qapp, params=None):
         """Run pipeline through stages 0+1+2, return stage 2 result."""
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         p = params if params is not None else Parameters()
         if params is None:
             p.slic_segments = 10
@@ -533,17 +516,10 @@ class TestStage2ColorRemapping:
 
 
 class TestStage1PolygonExtraction:
-    def _make_test_image(self, h=64, w=64):
-        import numpy as np
-        img = np.zeros((h, w, 3), dtype=np.uint8)
-        img[:h // 2, :, 0] = 200
-        img[h // 2:, :, 2] = 200
-        return img
-
     def _run_through_stage1(self, qapp, params=None):
         """Run pipeline through stages 0+1, return stage 1 result."""
         pipe = Pipeline()
-        pipe.set_image(self._make_test_image())
+        pipe.set_image(_make_test_image())
         p = params if params is not None else Parameters()
         if params is None:
             p.slic_segments = 10
