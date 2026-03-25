@@ -11,13 +11,14 @@ from PySide6.QtWidgets import (
     QFileDialog, QMessageBox,
 )
 from PySide6.QtGui import QImage
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
-from pipeline import Parameters
+from pipeline import Pipeline, Parameters
 from widgets import ImageViewer, ParameterPanel
 
 MAX_RESOLUTION = 1024
 IMAGE_FILTERS = "Images (*.png *.jpg *.jpeg *.bmp);;All Files (*)"
+DEBOUNCE_MS = 250
 
 
 def load_and_resize(path: str) -> np.ndarray:
@@ -68,6 +69,12 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Geometric Abstraction Workbench")
         self.resize(1200, 800)
         self._source_image: np.ndarray | None = None
+        self._pipeline = Pipeline()
+
+        self._debounce_timer = QTimer()
+        self._debounce_timer.setSingleShot(True)
+        self._debounce_timer.setInterval(DEBOUNCE_MS)
+        self._debounce_timer.timeout.connect(self._on_debounce_timeout)
 
         self._build_toolbar()
         self._build_central()
@@ -110,6 +117,7 @@ class MainWindow(QMainWindow):
         self.action_save_output.triggered.connect(self._on_save_output)
         self.action_save_params.triggered.connect(self._on_save_params)
         self.action_load_params.triggered.connect(self._on_load_params)
+        self.param_panel.parameters_changed.connect(self._on_params_changed)
 
     # --- Image loading ---
 
@@ -125,7 +133,10 @@ class MainWindow(QMainWindow):
             qimg = QImage(self._source_image.data, w, h, 3 * w,
                           QImage.Format.Format_RGB888).copy()
             self.viewer.set_image(0, qimg)
-            self.statusBar().showMessage(f"Loaded: {w}×{h}")
+            self._pipeline.set_image(self._source_image)
+            params = self.param_panel.get_parameters()
+            self._pipeline.set_parameters(params)
+            self._run_pipeline(0)
         except ValueError as e:
             QMessageBox.warning(self, "Load Error", str(e))
 
@@ -173,6 +184,48 @@ class MainWindow(QMainWindow):
                 self.param_panel.set_parameters(params)
             except (json.JSONDecodeError, TypeError, KeyError) as e:
                 QMessageBox.warning(self, "Load Error", f"Invalid params file: {e}")
+
+    # --- Pipeline wiring ---
+
+    def _on_params_changed(self) -> None:
+        if self._source_image is not None:
+            self._debounce_timer.start()
+
+    def _on_debounce_timeout(self) -> None:
+        if self._source_image is None:
+            return
+        params = self.param_panel.get_parameters()
+        from_stage = self._pipeline.set_parameters(params)
+        if from_stage >= 0:
+            self._run_pipeline(from_stage)
+
+    def _run_pipeline(self, from_stage: int) -> None:
+        results = self._pipeline.process(from_stage)
+        for result in results:
+            if result.visualization is not None:
+                self.viewer.set_image(result.stage_index + 1, result.visualization)
+
+        self._update_status(results)
+
+    def _update_status(self, results) -> None:
+        h, w = self._source_image.shape[:2]
+        parts = [f"{w}×{h}"]
+
+        stage2_cache = self._pipeline._cache[1]
+        if stage2_cache is not None and isinstance(stage2_cache.data, list):
+            parts.append(f"{len(stage2_cache.data)} polygons")
+
+        timings = []
+        for i in range(4):
+            c = self._pipeline._cache[i]
+            if c is not None:
+                timings.append(f"S{i}: {c.elapsed_ms:.0f}ms")
+        if timings:
+            parts.append("  ".join(timings))
+            total = sum(c.elapsed_ms for c in self._pipeline._cache if c is not None)
+            parts.append(f"Total: {total:.0f}ms")
+
+        self.statusBar().showMessage(" │ ".join(parts))
 
 
 if __name__ == "__main__":

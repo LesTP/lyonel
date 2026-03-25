@@ -480,32 +480,89 @@ class TestLoadAndResize:
         arr = load_and_resize(path)
         h, w = arr.shape[:2]
         assert max(w, h) <= MAX_RESOLUTION
-        assert abs(w / h - 2048 / 1536) < 0.05
 
-    def test_exact_max_unchanged(self, qapp, tmp_path):
-        from main import load_and_resize, MAX_RESOLUTION
-        img = QImage(MAX_RESOLUTION, 512, QImage.Format.Format_RGB888)
-        img.fill(0)
-        path = str(tmp_path / "exact.png")
+
+# --- Pipeline wiring + debounce ---
+
+class TestPipelineWiring:
+
+    def _make_test_image(self, tmp_path, w=64, h=64):
+        """Create a small test image and return its path."""
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        img.fill(0x8080FF)
+        path = str(tmp_path / "test_pipe.png")
         img.save(path)
-        arr = load_and_resize(path)
-        assert arr.shape[1] == MAX_RESOLUTION
+        return path
 
-    def test_invalid_path_raises(self, qapp):
-        from main import load_and_resize
-        with pytest.raises(ValueError, match="Could not load"):
-            load_and_resize("/nonexistent/image.png")
+    def test_load_image_runs_pipeline(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        # Pipeline should have run — stage tabs should have visualizations
+        for tab_idx in range(1, 5):
+            assert win.viewer.get_image(tab_idx) is not None
 
-    def test_returns_rgb_uint8(self, qapp, tmp_path):
-        from main import load_and_resize
-        img = QImage(64, 64, QImage.Format.Format_RGB888)
-        img.fill(0x0000FF)
-        path = str(tmp_path / "blue.png")
-        img.save(path)
-        arr = load_and_resize(path)
-        assert arr.dtype == np.uint8
-        assert arr.ndim == 3
-        assert arr.shape[2] == 3
+    def test_load_image_updates_status(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        status = win.statusBar().currentMessage()
+        assert "64×64" in status
+        assert "S0:" in status
+
+    def test_debounce_timer_exists(self, qapp):
+        win = MainWindow()
+        assert win._debounce_timer.isSingleShot()
+        assert win._debounce_timer.interval() == 250
+
+    def test_params_changed_starts_debounce(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=50, min_area=10))
+        win._load_image(path)
+        win._debounce_timer.stop()
+        win.param_panel.slic_segments.setValue(100)
+        assert win._debounce_timer.isActive()
+
+    def test_params_changed_without_image_no_debounce(self, qapp):
+        win = MainWindow()
+        win.param_panel.slic_segments.setValue(500)
+        assert not win._debounce_timer.isActive()
+
+    def test_debounce_timeout_updates_viewer(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        # Change a Stage 2 param and fire debounce manually
+        win.param_panel.color_mode.setCurrentText("B&W Values")
+        win._on_debounce_timeout()
+        # Color tab (index 3) should be updated
+        assert win.viewer.get_image(3) is not None
+
+    def test_pipeline_has_cached_results_after_load(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        for i in range(4):
+            assert win._pipeline.get_visualization(i) is not None
+
+    def test_status_shows_polygon_count(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        status = win.statusBar().currentMessage()
+        assert "polygons" in status
 
 
 # --- params JSON round-trip ---

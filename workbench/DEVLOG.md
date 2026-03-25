@@ -194,3 +194,18 @@ Toolbar actions: Open Image (file dialog, PNG/JPG/BMP filter), Save Output (Outp
 Drag-and-drop: `ImageViewer.setAcceptDrops(True)` with `dragEnterEvent`/`dropEvent` delegated from viewer to `MainWindow._load_image()`. `_load_image()` stores `_source_image` numpy array, displays in Original tab, updates status bar with dimensions.
 
 13 new tests (63 total): `TestLoadAndResize` (5 — small unchanged, large resized, exact max, invalid path, RGB uint8), `TestParamsJson` (5 — default roundtrip, custom roundtrip, valid JSON, invalid JSON, file roundtrip), `TestMainWindowDragDrop` (3 — accepts drops, load sets original tab, resolution cap).
+
+### Step 5: Pipeline wiring + debounce
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added `Pipeline` instance and 250ms singleShot `QTimer` debounce to `MainWindow`. `param_panel.parameters_changed` → `_on_params_changed` → `_debounce_timer.start()` → `_on_debounce_timeout` → `pipeline.set_parameters()` (returns first invalidated stage) → `pipeline.process(from_stage)` → update viewer tabs (stage_index+1 offset to account for Original tab at index 0).
+
+`_load_image` now syncs panel params to pipeline via `get_parameters()`/`set_parameters()` before calling `_run_pipeline(0)`, ensuring the pipeline uses current widget values rather than stale defaults. `_update_status()` formats status bar with dimensions, polygon count, per-stage timing, and total time.
+
+No-op guard: `_on_params_changed` checks `_source_image is not None` before starting debounce — prevents timer from running when no image is loaded.
+
+**Gotcha:** Slider `setValue()` with a value below the slider's minimum silently clamps to minimum. If the old value is already at minimum, no `valueChanged` signal fires. Tests must use in-range values to trigger signals.
+
+8 new tests (154 total): `TestPipelineWiring` (8 — pipeline runs on load, status updates, debounce timer config, debounce activates on param change, no debounce without image, debounce timeout updates viewer, cached results after load, polygon count in status).
