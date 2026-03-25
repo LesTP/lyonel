@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QSplitter, QToolBar, QStatusBar
 
 from widgets import ImageViewer, TAB_NAMES, CollapsibleGroup, ParameterPanel
 from widgets import LabeledSlider, FloatSlider, ColorPickerButton
-from main import MainWindow
+from main import MainWindow, AppState
 from pipeline import Parameters
 
 
@@ -650,3 +650,92 @@ class TestMainWindowDragDrop:
         win._load_image(path)
         h, w = win._source_image.shape[:2]
         assert max(w, h) <= MAX_RESOLUTION
+
+
+# --- UI states ---
+
+class TestAppStates:
+
+    def _make_test_image(self, tmp_path, w=64, h=64):
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        img.fill(0x8080FF)
+        path = str(tmp_path / "state_test.png")
+        img.save(path)
+        return path
+
+    def test_initial_state_is_empty(self, qapp):
+        win = MainWindow()
+        assert win.state == AppState.EMPTY
+
+    def test_empty_state_disables_param_panel(self, qapp):
+        win = MainWindow()
+        assert not win.param_panel.isEnabled()
+
+    def test_empty_state_disables_save_output(self, qapp):
+        win = MainWindow()
+        assert not win.action_save_output.isEnabled()
+
+    def test_empty_state_shows_prompt(self, qapp):
+        win = MainWindow()
+        assert "Open or drop" in win.statusBar().currentMessage()
+
+    def test_open_image_sets_ready(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        assert win.state == AppState.READY
+
+    def test_ready_state_enables_param_panel(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        assert win.param_panel.isEnabled()
+
+    def test_ready_state_enables_save_output(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        assert win.action_save_output.isEnabled()
+
+    def test_ready_state_status_has_dimensions(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        status = win.statusBar().currentMessage()
+        assert "64×64" in status
+
+    def test_ready_state_status_has_timings(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        status = win.statusBar().currentMessage()
+        assert "S0:" in status
+        assert "Total:" in status
+
+    def test_debounce_timeout_sets_ready(self, qapp, tmp_path):
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        win.param_panel.color_mode.setCurrentText("B&W Values")
+        win._on_debounce_timeout()
+        assert win.state == AppState.READY
+
+    def test_open_stays_enabled_in_empty(self, qapp):
+        win = MainWindow()
+        assert win.action_open.isEnabled()
+
+    def test_load_params_stays_enabled_in_empty(self, qapp):
+        win = MainWindow()
+        assert win.action_load_params.isEnabled()

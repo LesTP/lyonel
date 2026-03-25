@@ -209,3 +209,18 @@ No-op guard: `_on_params_changed` checks `_source_image is not None` before star
 **Gotcha:** Slider `setValue()` with a value below the slider's minimum silently clamps to minimum. If the old value is already at minimum, no `valueChanged` signal fires. Tests must use in-range values to trigger signals.
 
 8 new tests (154 total): `TestPipelineWiring` (8 — pipeline runs on load, status updates, debounce timer config, debounce activates on param change, no debounce without image, debounce timeout updates viewer, cached results after load, polygon count in status).
+
+### Step 6: UI states + status bar
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added `AppState` enum (`EMPTY`, `PROCESSING`, `READY`) and state machine to `MainWindow`. `_apply_state(new_state)` method controls widget enable/disable and status bar messaging per state:
+
+- **Empty:** param panel disabled, Save Output disabled, status bar shows "Open or drop an image to begin". Open Image and Load Params remain enabled.
+- **Processing:** param panel enabled (allows queuing parameter changes during pipeline run), Save Output disabled, status bar shows "Processing…".
+- **Ready:** all controls enabled, status bar shows dimensions + polygon count + per-stage timing + total time (unchanged from Step 5's `_update_status`).
+
+State transitions wired into `_load_image` (Empty→Processing→Ready), `_on_debounce_timeout` (Ready→Processing→Ready), and constructor (→Empty). Since the pipeline runs synchronously, Processing→Ready happens within the same call frame — the state is testable but the overlay is imperceptibly brief. Threading would be needed for a visible processing indicator, deferred to post-MVP.
+
+12 new tests in `TestAppStates` (80 UI tests total): initial state is Empty, Empty disables param panel, Empty disables Save Output, Empty shows prompt, image load sets Ready, Ready enables param panel, Ready enables Save Output, Ready status has dimensions, Ready status has timings, debounce timeout returns to Ready, Open stays enabled in Empty, Load Params stays enabled in Empty.

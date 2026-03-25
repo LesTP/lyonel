@@ -1,5 +1,6 @@
 """Geometric Abstraction Workbench — main window."""
 
+import enum
 import json
 import sys
 from dataclasses import asdict, fields
@@ -15,6 +16,13 @@ from PySide6.QtCore import Qt, QTimer
 
 from pipeline import Pipeline, Parameters
 from widgets import ImageViewer, ParameterPanel
+
+
+class AppState(enum.Enum):
+    """Application UI states."""
+    EMPTY = "empty"
+    PROCESSING = "processing"
+    READY = "ready"
 
 MAX_RESOLUTION = 1024
 IMAGE_FILTERS = "Images (*.png *.jpg *.jpeg *.bmp);;All Files (*)"
@@ -70,6 +78,7 @@ class MainWindow(QMainWindow):
         self.resize(1200, 800)
         self._source_image: np.ndarray | None = None
         self._pipeline = Pipeline()
+        self._state = AppState.EMPTY
 
         self._debounce_timer = QTimer()
         self._debounce_timer.setSingleShot(True)
@@ -80,6 +89,7 @@ class MainWindow(QMainWindow):
         self._build_central()
         self._build_status_bar()
         self._connect_actions()
+        self._apply_state(AppState.EMPTY)
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Main")
@@ -119,6 +129,26 @@ class MainWindow(QMainWindow):
         self.action_load_params.triggered.connect(self._on_load_params)
         self.param_panel.parameters_changed.connect(self._on_params_changed)
 
+    # --- State machine ---
+
+    @property
+    def state(self) -> AppState:
+        return self._state
+
+    def _apply_state(self, new_state: AppState) -> None:
+        self._state = new_state
+        if new_state == AppState.EMPTY:
+            self.param_panel.setEnabled(False)
+            self.action_save_output.setEnabled(False)
+            self.statusBar().showMessage("Open or drop an image to begin")
+        elif new_state == AppState.PROCESSING:
+            self.param_panel.setEnabled(True)
+            self.action_save_output.setEnabled(False)
+            self.statusBar().showMessage("Processing…")
+        elif new_state == AppState.READY:
+            self.param_panel.setEnabled(True)
+            self.action_save_output.setEnabled(True)
+
     # --- Image loading ---
 
     def _on_open_image(self) -> None:
@@ -136,6 +166,7 @@ class MainWindow(QMainWindow):
             self._pipeline.set_image(self._source_image)
             params = self.param_panel.get_parameters()
             self._pipeline.set_parameters(params)
+            self._apply_state(AppState.PROCESSING)
             self._run_pipeline(0)
         except ValueError as e:
             QMessageBox.warning(self, "Load Error", str(e))
@@ -197,6 +228,7 @@ class MainWindow(QMainWindow):
         params = self.param_panel.get_parameters()
         from_stage = self._pipeline.set_parameters(params)
         if from_stage >= 0:
+            self._apply_state(AppState.PROCESSING)
             self._run_pipeline(from_stage)
 
     def _run_pipeline(self, from_stage: int) -> None:
@@ -206,6 +238,7 @@ class MainWindow(QMainWindow):
                 self.viewer.set_image(result.stage_index + 1, result.visualization)
 
         self._update_status(results)
+        self._apply_state(AppState.READY)
 
     def _update_status(self, results) -> None:
         h, w = self._source_image.shape[:2]
