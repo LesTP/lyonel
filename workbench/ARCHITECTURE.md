@@ -265,7 +265,7 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 |-------|-------|--------|
 | 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **Complete** |
 | 2 — Pipeline | `pipeline.py` | **Complete** |
-| 3 — UI | `widgets.py`, `main.py` | **In progress** |
+| 3 — UI | `widgets.py`, `main.py` | **Complete** |
 
 ---
 
@@ -279,3 +279,4 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 | 2026-03-25 | Extension Points expanded | Added temporal persistence, configurable primitives, fill styles, Voronoi/hex grid segmentation, edge variants, displacement field, symmetry ops, color assignment modes, parameter metadata annotations |
 | 2026-03-25 | Color assignment mode added to Stage 2 parameter table | Promoted from Extension Point to planned control |
 | 2026-03-25 | SLIC compactness note expanded | Documents the content-coupled/agnostic significance of this parameter |
+| 2026-03-25 | Phase 3 complete | widgets.py (6 widget classes), main.py (MainWindow + AppState + file I/O), 89 UI tests |

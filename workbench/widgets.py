@@ -7,7 +7,7 @@ ParameterPanel — scrollable panel with stage parameter groups.
 
 from PySide6.QtWidgets import (
     QTabWidget, QLabel, QVBoxLayout, QHBoxLayout, QWidget, QSlider,
-    QComboBox, QCheckBox, QGroupBox, QScrollArea, QFrame, QPushButton,
+    QComboBox, QCheckBox, QScrollArea, QFrame, QPushButton,
     QColorDialog,
 )
 from PySide6.QtGui import QImage, QPixmap, QColor
@@ -55,7 +55,6 @@ class LabeledSlider(QWidget):
     def __init__(self, label: str, min_val: int, max_val: int,
                  default: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._label_text = label
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -95,7 +94,6 @@ class FloatSlider(QWidget):
                  default: float, step: float = 0.1,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._label_text = label
         self._step = step
         self._min_val = min_val
         layout = QHBoxLayout(self)

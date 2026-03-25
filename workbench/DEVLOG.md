@@ -243,3 +243,14 @@ Added 9 end-to-end integration tests in `TestIntegration` covering the full UI �
 - **Status bar format:** verifies dimensions, polygon count, all 4 stage timings (S0–S3), and total time all present.
 
 9 new tests (89 UI tests total, 134 pipeline tests total, 175 project-wide).
+
+### Phase 3 Review
+- **Mode:** Review
+- **Outcome:** complete
+- **Contract changes:** none
+
+Phase review found 0 must-fix, 5 should-fix, 4 optional. Applied S1–S5: removed unused `QGroupBox` import from `widgets.py`, removed redundant local `QImage` import in `load_and_resize()`, removed unused `numpy` and `TAB_NAMES` imports from `test_ui.py`, removed dead `_label_text` attributes from `LabeledSlider` and `FloatSlider`. 175 tests pass after fixes.
+
+### Phase 3 Summary
+
+Implemented `widgets.py` (ImageViewer, LabeledSlider, FloatSlider, CollapsibleGroup, ColorPickerButton, ParameterPanel) and `main.py` (MainWindow with AppState machine, Pipeline wiring, 250ms debounce, toolbar actions, drag-drop, JSON params I/O, load_and_resize). Full parameter panel with 4 collapsible stage groups, algorithm-dependent and color-mode-dependent visibility, `get_parameters()`/`set_parameters()` round-trip with `blockSignals` single-emit pattern. Empty/Processing/Ready state machine controlling widget enable/disable. Status bar with dimensions, polygon count, per-stage timing, and total time. 89 UI tests (widgets, main window, state machine, pipeline wiring, integration). No architecture drift.

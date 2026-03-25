@@ -31,7 +31,6 @@ DEBOUNCE_MS = 250
 
 def load_and_resize(path: str) -> np.ndarray:
     """Load image from path, convert to RGB uint8, cap at MAX_RESOLUTION."""
-    from PySide6.QtGui import QImage
     qimg = QImage(path)
     if qimg.isNull():
         raise ValueError(f"Could not load image: {path}")

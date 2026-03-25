@@ -1,11 +1,10 @@
 """Tests for widgets.py and main.py — Phase 3."""
 
 import pytest
-import numpy as np
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QSplitter, QToolBar, QStatusBar
 
-from widgets import ImageViewer, TAB_NAMES, CollapsibleGroup, ParameterPanel
+from widgets import ImageViewer, CollapsibleGroup, ParameterPanel
 from widgets import LabeledSlider, FloatSlider, ColorPickerButton
 from main import MainWindow, AppState
 from pipeline import Parameters
