@@ -181,3 +181,16 @@ Stage 2 (Color): Mode QComboBox (Full Palette / Two-Color / Three-Color / B&W Va
 Stage 3 (Chroma & Render): Chroma enable checkbox, threshold (0.00–0.30, step 0.01), ratio (1.0–10.0), ceiling (0.01–0.30) float sliders, edge thickness (0.0–5.0), edge color and background color pickers. All signals wired to `parameters_changed`.
 
 Added `get_parameters()` → full `Parameters` dataclass and `set_parameters(Parameters)` for round-trip load. Strength stored as integer percentage in slider, converted to/from float on get/set. 15 new tests (48 total).
+
+### Step 4: Toolbar + file I/O
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Rewrote `main.py` with toolbar wiring, image loading, and params I/O. Added `load_and_resize(path)` utility — loads via QImage, converts to `Format_RGB888`, scales to 1024px longest edge if larger, returns `np.ndarray` (H×W×3 uint8 RGB). Added `params_to_json(params)` and `params_from_json(json_str)` using `dataclasses.asdict()` with list→tuple conversion for color fields on deserialization (matched by `f.type == "tuple[float, float, float]"` string comparison, which works because `pipeline.py` uses `from __future__ import annotations`).
+
+Toolbar actions: Open Image (file dialog, PNG/JPG/BMP filter), Save Output (Output tab QImage → PNG), Save Params / Load Params (JSON file I/O). Error handling via `QMessageBox.warning` for invalid images, bad JSON, missing output.
+
+Drag-and-drop: `ImageViewer.setAcceptDrops(True)` with `dragEnterEvent`/`dropEvent` delegated from viewer to `MainWindow._load_image()`. `_load_image()` stores `_source_image` numpy array, displays in Original tab, updates status bar with dimensions.
+
+13 new tests (63 total): `TestLoadAndResize` (5 — small unchanged, large resized, exact max, invalid path, RGB uint8), `TestParamsJson` (5 — default roundtrip, custom roundtrip, valid JSON, invalid JSON, file roundtrip), `TestMainWindowDragDrop` (3 — accepts drops, load sets original tab, resolution cap).

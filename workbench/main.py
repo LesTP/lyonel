@@ -1,13 +1,63 @@
 """Geometric Abstraction Workbench — main window."""
 
+import json
 import sys
+from dataclasses import asdict, fields
+from pathlib import Path
 
+import numpy as np
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QSplitter, QToolBar, QStatusBar, QWidget,
+    QApplication, QMainWindow, QSplitter, QToolBar, QStatusBar,
+    QFileDialog, QMessageBox,
 )
+from PySide6.QtGui import QImage
 from PySide6.QtCore import Qt
 
+from pipeline import Parameters
 from widgets import ImageViewer, ParameterPanel
+
+MAX_RESOLUTION = 1024
+IMAGE_FILTERS = "Images (*.png *.jpg *.jpeg *.bmp);;All Files (*)"
+
+
+def load_and_resize(path: str) -> np.ndarray:
+    """Load image from path, convert to RGB uint8, cap at MAX_RESOLUTION."""
+    from PySide6.QtGui import QImage
+    qimg = QImage(path)
+    if qimg.isNull():
+        raise ValueError(f"Could not load image: {path}")
+
+    qimg = qimg.convertToFormat(QImage.Format.Format_RGB888)
+    w, h = qimg.width(), qimg.height()
+
+    longest = max(w, h)
+    if longest > MAX_RESOLUTION:
+        scale = MAX_RESOLUTION / longest
+        new_w = round(w * scale)
+        new_h = round(h * scale)
+        qimg = qimg.scaled(new_w, new_h, Qt.AspectRatioMode.KeepAspectRatio,
+                           Qt.TransformationMode.SmoothTransformation)
+
+    w, h = qimg.width(), qimg.height()
+    ptr = qimg.constBits()
+    arr = np.frombuffer(ptr, dtype=np.uint8).reshape(h, w, 3).copy()
+    return arr
+
+
+def params_to_json(params: Parameters) -> str:
+    """Serialize Parameters to JSON string."""
+    d = asdict(params)
+    return json.dumps(d, indent=2)
+
+
+def params_from_json(json_str: str) -> Parameters:
+    """Deserialize Parameters from JSON string."""
+    d = json.loads(json_str)
+    # Convert lists back to tuples for color fields
+    for f in fields(Parameters):
+        if f.name in d and f.type == "tuple[float, float, float]":
+            d[f.name] = tuple(d[f.name])
+    return Parameters(**d)
 
 
 class MainWindow(QMainWindow):
@@ -17,10 +67,12 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Geometric Abstraction Workbench")
         self.resize(1200, 800)
+        self._source_image: np.ndarray | None = None
 
         self._build_toolbar()
         self._build_central()
         self._build_status_bar()
+        self._connect_actions()
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Main")
@@ -35,6 +87,10 @@ class MainWindow(QMainWindow):
 
     def _build_central(self) -> None:
         self.viewer = ImageViewer()
+        self.viewer.setAcceptDrops(True)
+        self.viewer.dragEnterEvent = self._drag_enter
+        self.viewer.dropEvent = self._drop_event
+
         self.param_panel = ParameterPanel()
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -48,6 +104,75 @@ class MainWindow(QMainWindow):
 
     def _build_status_bar(self) -> None:
         self.setStatusBar(QStatusBar())
+
+    def _connect_actions(self) -> None:
+        self.action_open.triggered.connect(self._on_open_image)
+        self.action_save_output.triggered.connect(self._on_save_output)
+        self.action_save_params.triggered.connect(self._on_save_params)
+        self.action_load_params.triggered.connect(self._on_load_params)
+
+    # --- Image loading ---
+
+    def _on_open_image(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Open Image", "", IMAGE_FILTERS)
+        if path:
+            self._load_image(path)
+
+    def _load_image(self, path: str) -> None:
+        try:
+            self._source_image = load_and_resize(path)
+            h, w = self._source_image.shape[:2]
+            qimg = QImage(self._source_image.data, w, h, 3 * w,
+                          QImage.Format.Format_RGB888).copy()
+            self.viewer.set_image(0, qimg)
+            self.statusBar().showMessage(f"Loaded: {w}×{h}")
+        except ValueError as e:
+            QMessageBox.warning(self, "Load Error", str(e))
+
+    # --- Drag and drop ---
+
+    def _drag_enter(self, event) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def _drop_event(self, event) -> None:
+        urls = event.mimeData().urls()
+        if urls:
+            path = urls[0].toLocalFile()
+            if path:
+                self._load_image(path)
+
+    # --- Save output ---
+
+    def _on_save_output(self) -> None:
+        img = self.viewer.get_image(4)  # Output tab
+        if img is None:
+            QMessageBox.information(self, "Save Output", "No output to save.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save Output", "output.png", "PNG (*.png)")
+        if path:
+            img.save(path)
+
+    # --- Params I/O ---
+
+    def _on_save_params(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save Parameters", "params.json", "JSON (*.json)")
+        if path:
+            params = self.param_panel.get_parameters()
+            Path(path).write_text(params_to_json(params), encoding="utf-8")
+
+    def _on_load_params(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Load Parameters", "", "JSON (*.json);;All Files (*)")
+        if path:
+            try:
+                text = Path(path).read_text(encoding="utf-8")
+                params = params_from_json(text)
+                self.param_panel.set_parameters(params)
+            except (json.JSONDecodeError, TypeError, KeyError) as e:
+                QMessageBox.warning(self, "Load Error", f"Invalid params file: {e}")
 
 
 if __name__ == "__main__":

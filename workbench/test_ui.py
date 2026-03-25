@@ -456,3 +456,140 @@ class TestParametersRoundTrip:
         )
         panel.set_parameters(p)
         assert len(received) == 1
+
+
+# --- load_and_resize ---
+
+class TestLoadAndResize:
+
+    def test_small_image_unchanged(self, qapp, tmp_path):
+        from main import load_and_resize, MAX_RESOLUTION
+        img = QImage(100, 80, QImage.Format.Format_RGB888)
+        img.fill(0xFF0000)
+        path = str(tmp_path / "small.png")
+        img.save(path)
+        arr = load_and_resize(path)
+        assert arr.shape == (80, 100, 3)
+
+    def test_large_image_resized(self, qapp, tmp_path):
+        from main import load_and_resize, MAX_RESOLUTION
+        img = QImage(2048, 1536, QImage.Format.Format_RGB888)
+        img.fill(0x00FF00)
+        path = str(tmp_path / "large.png")
+        img.save(path)
+        arr = load_and_resize(path)
+        h, w = arr.shape[:2]
+        assert max(w, h) <= MAX_RESOLUTION
+        assert abs(w / h - 2048 / 1536) < 0.05
+
+    def test_exact_max_unchanged(self, qapp, tmp_path):
+        from main import load_and_resize, MAX_RESOLUTION
+        img = QImage(MAX_RESOLUTION, 512, QImage.Format.Format_RGB888)
+        img.fill(0)
+        path = str(tmp_path / "exact.png")
+        img.save(path)
+        arr = load_and_resize(path)
+        assert arr.shape[1] == MAX_RESOLUTION
+
+    def test_invalid_path_raises(self, qapp):
+        from main import load_and_resize
+        with pytest.raises(ValueError, match="Could not load"):
+            load_and_resize("/nonexistent/image.png")
+
+    def test_returns_rgb_uint8(self, qapp, tmp_path):
+        from main import load_and_resize
+        img = QImage(64, 64, QImage.Format.Format_RGB888)
+        img.fill(0x0000FF)
+        path = str(tmp_path / "blue.png")
+        img.save(path)
+        arr = load_and_resize(path)
+        assert arr.dtype == np.uint8
+        assert arr.ndim == 3
+        assert arr.shape[2] == 3
+
+
+# --- params JSON round-trip ---
+
+class TestParamsJson:
+
+    def test_roundtrip_defaults(self, qapp):
+        from main import params_to_json, params_from_json
+        original = Parameters()
+        json_str = params_to_json(original)
+        restored = params_from_json(json_str)
+        assert restored == original
+
+    def test_roundtrip_custom(self, qapp):
+        from main import params_to_json, params_from_json
+        p = Parameters(
+            algorithm="Felzenszwalb",
+            slic_segments=500,
+            color_mode="Two-Color",
+            two_color_a=(0.1, 0.2, 0.3),
+            edge_color=(1.0, 0.0, 0.0),
+            strength=0.50,
+            chroma_enable=False,
+        )
+        json_str = params_to_json(p)
+        restored = params_from_json(json_str)
+        assert restored.algorithm == "Felzenszwalb"
+        assert restored.color_mode == "Two-Color"
+        assert isinstance(restored.two_color_a, tuple)
+        assert abs(restored.two_color_a[0] - 0.1) < 0.01
+        assert isinstance(restored.edge_color, tuple)
+        assert restored.chroma_enable is False
+
+    def test_json_is_valid(self, qapp):
+        from main import params_to_json
+        import json
+        json_str = params_to_json(Parameters())
+        data = json.loads(json_str)
+        assert "algorithm" in data
+        assert "slic_segments" in data
+
+    def test_invalid_json_raises(self, qapp):
+        from main import params_from_json
+        with pytest.raises(Exception):
+            params_from_json("not valid json")
+
+    def test_file_roundtrip(self, qapp, tmp_path):
+        from main import params_to_json, params_from_json
+        p = Parameters(palette="Rothko", min_area=250)
+        path = tmp_path / "params.json"
+        path.write_text(params_to_json(p), encoding="utf-8")
+        restored = params_from_json(path.read_text(encoding="utf-8"))
+        assert restored.palette == "Rothko"
+        assert restored.min_area == 250
+
+
+# --- MainWindow drag-and-drop ---
+
+class TestMainWindowDragDrop:
+
+    def test_viewer_accepts_drops(self, qapp):
+        win = MainWindow()
+        assert win.viewer.acceptDrops()
+
+    def test_load_image_sets_original_tab(self, qapp, tmp_path):
+        win = MainWindow()
+        img = QImage(64, 48, QImage.Format.Format_RGB888)
+        img.fill(0xFF0000)
+        path = str(tmp_path / "test.png")
+        img.save(path)
+        win._load_image(path)
+        result = win.viewer.get_image(0)
+        assert result is not None
+        assert result.width() == 64
+        assert result.height() == 48
+        assert win._source_image is not None
+
+    def test_load_image_caps_resolution(self, qapp, tmp_path):
+        from main import MAX_RESOLUTION
+        win = MainWindow()
+        img = QImage(2000, 1500, QImage.Format.Format_RGB888)
+        img.fill(0)
+        path = str(tmp_path / "big.png")
+        img.save(path)
+        win._load_image(path)
+        h, w = win._source_image.shape[:2]
+        assert max(w, h) <= MAX_RESOLUTION
