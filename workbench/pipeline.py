@@ -71,6 +71,7 @@ class Parameters:
     color_mode: str = _stage_default(2, "Full Palette")
     palette: str = _stage_default(2, "Feininger")
     strength: float = _stage_default(2, 0.80)
+    color_assignment: str = _stage_default(2, "By content")
     bw_values: int = _stage_default(2, 3)
     two_color_a: tuple[float, float, float] = _stage_factory(
         2, lambda: (0.0, 0.0, 0.0)

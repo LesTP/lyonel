@@ -73,7 +73,9 @@ This workbench validates the shared segmentation and color pipeline for the broa
 - Video/webcam source input — the pipeline is frame-based; adding a source requires a capture loop, not pipeline changes
 - GPU rendering (QOpenGLWidget) may replace QPainter for shader pass prototyping
 - Additional palettes (Soviet Poster, Woodcut are planned in the broader project) and color modes will be added
-- Batch processing (apply saved parameters to a directory of images) is a natural follow-on
+- Alternative rendering primitives (circles, Voronoi, hex grid) and fill styles — all are Stage 3 changes that don't touch segmentation or color stages
+- Batch processing (apply saved parameters to a directory of images)
+- MIDI parameter mapping for VJ use — the workbench is the discovery environment for which parameters are performable and how they should be mapped to hardware controls
 - The pipeline code should be separable from the UI — it will be reused in the Perpetual Transformer applications (streaming, web, audio-reactive, VJ, text-driven)
 
 ## Size Estimate
@@ -86,3 +88,4 @@ Single-module — the pipeline stages are tightly coupled (shared data structure
 |------|-------------|-----|
 | 2026-03-24 | Initial creation | — |
 | 2026-03-24 | Phase 1 complete: `color_science.py`, `palettes.py` | 7 color science functions + 2 palette functions, 41 tests. Added palette runtime API + editor panel to Flexible scope (deferred post-MVP). |
+| 2026-03-25 | Extension Points expanded | Added temporal persistence, rendering primitives/fill styles, MIDI/VJ use as anticipated growth directions following VJ tool design conversation. |

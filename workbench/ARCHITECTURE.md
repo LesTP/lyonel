@@ -4,6 +4,8 @@
 
 A PySide6 desktop application for interactive parameter exploration of a geometric image abstraction pipeline. Processes static images through four cached stages (segmentation → polygon extraction → color remapping → render), exposing all parameters as controls with a tabbed stage viewer for diagnostic visibility. CPU rendering via QPainter. Single-module: 5 Python files, no internal boundaries.
 
+---
+
 ## Core Objects
 
 - **SourceImage** — `np.ndarray` (H×W×3, uint8, RGB). The loaded photograph. Replaced on new image load; clears all caches.
@@ -18,6 +20,10 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
       color_rgb: tuple[float, float, float] # [0,1] range
       area: float                           # pixel count
       region_id: int
+      # planned additions for non-polygon primitives:
+      # centroid: tuple[float, float]
+      # bbox: tuple[float, float, float, float]  # x, y, w, h
+      # principal_axis: float                    # angle in radians
   ```
 
 - **StageResult** — dataclass:
@@ -30,7 +36,12 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
       elapsed_ms: float
   ```
 
-- **Parameters** — dataclass holding all pipeline parameters with defaults. Each field annotated with `stage: int` metadata to identify which pipeline stage it affects (for cache invalidation).
+- **Parameters** — dataclass holding all pipeline parameters with defaults. Each field carries metadata annotations:
+  - `stage: int` — which pipeline stage it affects (for cache invalidation)
+  - `performable: bool` — whether this is a live performance control vs. session-setup value *(populated empirically through workbench use; informs future MIDI mapping)*
+  - `control_type: Literal["continuous", "discrete", "modal"]` — maps to knob/fader, stepped encoder, or button respectively *(populated through workbench use)*
+
+---
 
 ## Interaction Model
 
@@ -43,7 +54,7 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
 ### UI States
 - **Empty** — no image loaded. Controls disabled. Prompt to open an image.
 - **Processing** — image loaded, pipeline running. Controls enabled, output shows "Processing..." overlay.
-- **Ready** — pipeline complete. All tabs populated. Parameter changes trigger re-processing.
+- **Ready** — pipeline complete. All tabs populated. Parameter changes trigger re-processing from the first invalidated stage.
 
 ### Layout Zones
 - **Toolbar** (top) — Open Image, Save Output, Save Params, Load Params buttons.
@@ -58,7 +69,7 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
 |-----------|--------|-------|---------|-------|
 | Algorithm | QComboBox | SLIC, Felzenszwalb | SLIC | Shows/hides algorithm-specific params |
 | SLIC segments | Slider | 20–1000 | 200 | |
-| SLIC compactness | Slider | 1–100 | 10 | |
+| SLIC compactness | Slider | 1–100 | 10 | Low = organic/edge-following; high = regular grid |
 | SLIC sigma | Float slider | 0.0–5.0 | 1.0 | |
 | Felzenszwalb scale | Slider | 1–1000 | 100 | Hidden when SLIC selected |
 | Felzenszwalb sigma | Float slider | 0.0–5.0 | 0.8 | Hidden when SLIC selected |
@@ -77,6 +88,7 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
 | Mode | QComboBox | Full Palette, Two-Color, Three-Color, B&W Values | Full Palette | Shows/hides mode-specific params |
 | Palette | QComboBox | Feininger, Picasso Blue, Midcentury, Van Gogh, Rothko | Feininger | Hidden in Two/Three-Color and B&W |
 | Strength | Slider | 0–100% | 80 | Blend between original and remapped |
+| Color assignment | QComboBox | By content, By position, By size | By content | See Extension Points for mode descriptions |
 | B&W values | Slider | 2–5 | 3 | Visible only in B&W mode |
 | Two-color A | Color picker | — | #000000 | Visible only in Two-Color mode |
 | Two-color B | Color picker | — | #CC4E00 | Visible only in Two-Color mode |
@@ -92,6 +104,8 @@ A PySide6 desktop application for interactive parameter exploration of a geometr
 | Edge thickness | Float slider | 0.0–5.0 | 1.0 | |
 | Edge color | Color picker | — | #000000 | |
 | Background color | Color picker | — | #FFFFFF | |
+
+---
 
 ## Public API / Interface
 
@@ -160,12 +174,16 @@ def list_palettes() -> list[str]:
     """Available palette names."""
 ```
 
+---
+
 ## State
 
 - **Pipeline cache** — in-memory. Each stage stores its output (LabelMap, list[PolygonData], etc.) until invalidated by a parameter change at that stage or upstream, or by a new image load.
 - **Current parameters** — in-memory. Mutated by UI controls. Compared against previous values to determine invalidation.
 - **Source image** — in-memory. Replaced on new image load (clears all caches).
 - **No persistent state** beyond saved parameter JSON files.
+
+---
 
 ## Key Decisions
 
@@ -193,27 +211,71 @@ Decision: No internal module boundaries. Five Python files: main, pipeline, colo
 Rationale: Pipeline stages share data structures and are tightly coupled. Separate ARCH files would add ceremony without benefit. The pipeline code is still separable from the UI by file boundary.
 Revisit if: The workbench grows to support video input or GPU rendering, warranting a second module.
 
+---
+
+## Extension Points
+
+- **Video source** — add a capture loop feeding frames to `Pipeline.process()`. The API is already frame-based. When video mode is added, **temporal persistence** (feedback loop gain controlling how much the previous rendered frame bleeds into the current one) should be the first new Stage 3 parameter — it is one of the most visually and performatively expressive controls in the system and cannot be evaluated on static images.
+
+- **GPU rendering** — replace QPainter in the render stage with QOpenGLWidget. Stages 0–2 unchanged.
+
+- **Configurable drawing primitive** — the segmentation pipeline produces region data (centroid, area, bounding box, principal axis); the polygon is a rendering choice. Alternative primitives can be added to Stage 3 without touching segmentation or color stages:
+  - *Shape types:* filled polygon (current), circle, ellipse, rectangle, Voronoi cell, hex grid tile
+  - *Fill styles:* flat color (current), gradient within segment, noise-textured (Perlin at drivable scale/turbulence), stipple, hatching
+  - *Shape morph:* a continuous `morph` parameter blending between two shape types (e.g. circle ↔ polygon) — useful as a live performance control
+  - `PolygonData` should be extended with `centroid`, `bbox`, and `principal_axis` fields before non-polygon primitives are implemented
+
+- **Voronoi and hex grid segmentation modes** — purely geometric segmentation that ignores image content. SLIC (content-coupled) → Voronoi → hex grid (content-agnostic) is a meaningful performance axis: the image becomes less visible as an organizing force until only motion and color energy survive from the source.
+
+- **Edge treatment variants** — beyond thickness and color: soft glow (blurred, drivable radius), weight-by-segment-size, weight-by-palette-chroma.
+
+- **Displacement field** — a noise field applied to polygon boundary vertices before rendering. Low amplitude: organic edge softening. High amplitude: the image melts. Scale and turbulence independently drivable.
+
+- **Symmetry operations** — post-render pass: horizontal/vertical mirror, n-fold rotational repeat, kaleidoscope. Applied to rendered output; composes freely with any render setting.
+
+- **Color assignment modes** (By content is current; others planned):
+  - *By position in frame* — palette mapped as spatial gradient; image content becomes irrelevant to color
+  - *By segment size* — large and small segments receive different palette treatment, separating image planes automatically
+  - *By temporal change* — motion-detected segments colored differently from static regions (video mode + optical flow required)
+
+- **Parameter metadata** — `performable` and `control_type` annotations on each `Parameters` field. Populated empirically through workbench use; become the design input for MIDI mapping in the VJ tool application of the Perpetual Transformer.
+
+- **New palettes** — add entries to `palettes.py`. No pipeline or API changes. Soviet Poster and Woodcut are planned.
+
+- **Palette runtime API** — future phases add `register_palette()`, color-science-aware transforms (gamut-bounded in OKLCH), and a palette editor panel. The Perpetual Transformer's cosine palette technique (Inigo Quilez) for continuous generation and drift interpolation would layer onto this API.
+
+- **Batch mode** — call `Pipeline.process()` in a loop over image files. No UI changes for core logic.
+
+- **Pipeline reuse** — `pipeline.py`, `color_science.py`, and `palettes.py` have no UI imports and can be used independently. These are the shared core for the Perpetual Transformer applications (see `../perpetual-transformer.md`).
+
+---
+
+## Risks / Provisional Choices
+
+- **Debounce timing** (250ms) is a starting estimate. Tune based on actual processing speeds during Phase 3.
+- **Processing resolution cap** (1024px on longest edge) balances speed vs. quality. Should be exposed as a user-adjustable setting if 1024px proves too coarse.
+- **Small polygon handling** — "drop polygons below min area" is the initial strategy. "Merge with nearest neighbor" produces better results but is more complex. Start with drop; revisit if output has gaps.
+- **Stage visualization rendering** adds overhead. If switching tabs is slow, render visualizations lazily (only when a tab is selected).
+
+---
+
 ## Implementation Sequence
 
 | Phase | Files | Status |
 |-------|-------|--------|
-| 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **Phase 1 complete** |
-| 2 — Pipeline | `pipeline.py` | **Phase 2 complete** |
+| 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **Complete** |
+| 2 — Pipeline | `pipeline.py` | **Complete** |
 | 3 — UI | `widgets.py`, `main.py` | Planned |
 
-## Extension Points
+---
 
-- **Video source** — add a capture loop feeding frames to `Pipeline.process()`. The API is already frame-based.
-- **GPU rendering** — replace QPainter in the render stage with QOpenGLWidget. Stages 0–2 unchanged.
-- **Configurable drawing primitive** — the segmentation pipeline produces region data (centroid, area, bounding box, principal axis); the polygon is a rendering choice. Alternative primitives (circles, ellipses, rectangles, Voronoi cells, hex grid) can be added to the render stage without touching segmentation or color stages. Shape morphing (circle ↔ polygon as continuous parameter) fits the drift engine. `PolygonData` may extend with centroid/bbox/principal_axis fields. See spec.md A1.
-- **New palettes** — add entries to palettes.py. No pipeline or API changes. Soviet Poster and Woodcut are planned in the broader Perpetual Transformer project.
-- **Palette runtime API** — `palettes.py` is designed to accept runtime registration. Future phases add `register_palette()`, color-science-aware transforms (gamut-bounded in OKLCH), and a palette editor panel. The Perpetual Transformer project introduces a cosine palette technique (Inigo Quilez) for continuous palette generation and smooth drift interpolation, and palette character metadata (OKLCH L/C positioning, semantic profiles) — both would layer onto this API. See PROJECT.md Flexible scope (post-MVP).
-- **Batch mode** — call `Pipeline.process()` in a loop over image files, saving output. No UI changes for core logic.
-- **Pipeline reuse** — pipeline.py, color_science.py, and palettes.py have no UI imports and can be used independently. These modules are the shared core for the Perpetual Transformer applications (streaming, web, audio-reactive, VJ, text-driven — see `../perpetual-transformer.md`).
-
-## Risks / Provisional Choices
-
-- **Debounce timing** (250ms) is a starting estimate. Tune based on actual processing speeds during implementation.
-- **Processing resolution cap** (1024px on longest edge) balances speed vs. quality. Should be exposed as a user-adjustable setting if 1024px proves too coarse.
-- **Small polygon handling** — "drop polygons below min area" is the initial strategy. "Merge with nearest neighbor" produces better results but is more complex. Start with drop; revisit if output has gaps or missing detail.
-- **Stage visualization rendering** adds overhead. If switching tabs is slow, render visualizations lazily (only when a tab is selected).
+## Change History
+| Date | What Changed | Why |
+|------|-------------|-----|
+| 2026-03-24 | Initial creation | — |
+| 2026-03-24 | Phase 1 complete | 7 color science functions + 2 palette functions, 41 tests |
+| 2026-03-24 | Phase 2 complete | pipeline.py |
+| 2026-03-25 | Restructured: discovery material moved to PROJECT.md; ARCHITECTURE.md now follows Combined Spec Template | Corrected document structure per governance templates |
+| 2026-03-25 | Extension Points expanded | Added temporal persistence, configurable primitives, fill styles, Voronoi/hex grid segmentation, edge variants, displacement field, symmetry ops, color assignment modes, parameter metadata annotations |
+| 2026-03-25 | Color assignment mode added to Stage 2 parameter table | Promoted from Extension Point to planned control |
+| 2026-03-25 | SLIC compactness note expanded | Documents the content-coupled/agnostic significance of this parameter |
