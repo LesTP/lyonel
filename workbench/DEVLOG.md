@@ -153,3 +153,18 @@ Created `widgets.py` with `ImageViewer` — a QTabWidget subclass providing 5 ta
 Created `main.py` with `MainWindow` — QMainWindow subclass. Layout: QToolBar (Open Image, Save Output, Save Params, Load Params), horizontal QSplitter (ImageViewer stretch=3, stub QWidget param panel stretch=1, min-width 280px), QStatusBar. Entry point via `if __name__ == "__main__"`.
 
 Created `test_ui.py` with 13 tests: 7 ImageViewer tests (tab count, tab names, initial None state, set/get round-trip, per-tab independence, invalid index errors) and 6 MainWindow tests (window title, toolbar actions, splitter structure, viewer accessibility, status bar).
+
+### Step 2: Parameter panel framework + Stages 0–1
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added `LabeledSlider` (integer slider with label + value display), `FloatSlider` (float-mapped slider with configurable step), and `CollapsibleGroup` (expandable/collapsible section with toggle checkbox) to `widgets.py`. Built `ParameterPanel` — scrollable QWidget with 4 `CollapsibleGroup` sections (Stages 2–3 are placeholders for Step 3).
+
+Stage 0 (Segmentation): Algorithm QComboBox (SLIC/Felzenszwalb), SLIC params (segments 20–1000, compactness 1–100, sigma 0.0–5.0), Felzenszwalb params (scale 1–1000, sigma 0.0–5.0, min_size 10–2000). Algorithm switching shows/hides the correct parameter set via `_on_algorithm_changed`.
+
+Stage 1 (Polygon Extraction): Epsilon float slider (0.5–20.0, step 0.5), Min area slider (10–5000), Convexify checkbox.
+
+All widget changes emit `parameters_changed` signal. Updated `main.py` to use real `ParameterPanel` instead of stub `QWidget`. 20 new tests (33 total in `test_ui.py`).
+
+**Gotcha:** Qt `isVisible()` returns `False` for widgets whose parent is not shown on screen. Use `isHidden()` instead for off-screen visibility assertions in tests.

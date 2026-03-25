@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
-from widgets import ImageViewer
+from widgets import ImageViewer, ParameterPanel
 
 
 class MainWindow(QMainWindow):
@@ -35,9 +35,7 @@ class MainWindow(QMainWindow):
 
     def _build_central(self) -> None:
         self.viewer = ImageViewer()
-
-        self.param_panel = QWidget()
-        self.param_panel.setMinimumWidth(280)
+        self.param_panel = ParameterPanel()
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName("main_splitter")
