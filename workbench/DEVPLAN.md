@@ -2,8 +2,8 @@
 module: workbench
 phase: 3
 phase_title: UI
-step: 0 of 0
-mode: Discuss
+step: 1 of 7
+mode: Build
 blocked: null
 regime: Build
 review_done: false
@@ -29,8 +29,9 @@ review_done: false
 
 ## Current Status
 
-**Phase:** 3 — UI (not yet planned)
-**Focus:** Awaiting `/phase-plan` for Phase 3
+**Phase:** 3 — UI
+**Step:** 1 of 7 — complete, ready to begin Step 2
+**Focus:** Parameter panel framework + Stages 0–1
 **Blocked/Broken:** Nothing
 
 ---
@@ -40,3 +41,56 @@ review_done: false
 **Phase 1 — Color Science & Palettes Foundation:** Complete. `color_science.py` (7 functions), `palettes.py` (2 functions), 41 tests. See DEVLOG Phase 1.
 
 **Phase 2 — Pipeline:** Complete. `pipeline.py` (Pipeline class, 4 stages, Parameters/PolygonData/StageResult dataclasses), `conftest.py`, 45 tests. See DEVLOG Phase 2.
+
+---
+
+## Phase 3 — UI
+
+**Regime:** Build
+**Files:** `widgets.py`, `main.py`
+**Ref:** `wireframe.md` for layout diagrams
+
+### Step 1 — Main window skeleton + image viewer
+- `main.py`: QMainWindow with QToolBar (4 buttons), QSplitter (viewer | params), QStatusBar
+- `widgets.py`: ImageViewer — QTabWidget with 5 tabs (Original, Segmentation, Polygons, Color, Output), `set_image(tab_index, QImage)`, `get_image(tab_index)`
+- Stub ParameterPanel (empty QWidget placeholder on right side of splitter)
+- Tests: window structure exists, 5 tabs created, programmatic image set/get works
+
+### Step 2 — Parameter panel framework + Stages 0–1
+- CollapsibleGroup widget (expandable/collapsible section with title)
+- ParameterPanel with scrollable layout holding 4 CollapsibleGroups
+- Stage 0 (Segmentation): Algorithm combo, SLIC params, Felzenszwalb params, algorithm-dependent show/hide
+- Stage 1 (Polygon Extraction): Epsilon slider, Min area slider, Convexify checkbox
+- `parameters_changed` signal emitted on any widget change
+- Tests: widget creation, value get/set, algorithm switching hides/shows correct fields, signal emission
+
+### Step 3 — Parameter panel Stages 2–3
+- Stage 2 (Color): Mode combo, Palette combo, Color assignment combo, Strength slider, B&W values slider, Two-color/Three-color pickers — mode-dependent show/hide
+- Stage 3 (Chroma & Render): Chroma enable checkbox, threshold/ratio/ceiling sliders, edge thickness slider, edge color picker, background color picker
+- Complete `get_parameters()` → full `Parameters` dataclass, `set_parameters(Parameters)` for load
+- Tests: mode switching visibility, color picker values, full Parameters round-trip
+
+### Step 4 — Toolbar + file I/O
+- Open Image: file dialog (PNG/JPG/BMP), drag-and-drop on viewer area
+- Resolution cap: scale to 1024px on longest edge if larger
+- Save Output: save Output tab QImage as PNG via file dialog
+- Save/Load Params: JSON serialization of Parameters dataclass
+- Tests: image load + resize logic, params JSON round-trip, drag-drop acceptance
+
+### Step 5 — Pipeline wiring + debounce
+- Parameter change → 250ms QTimer debounce → `pipeline.set_parameters()` + `pipeline.process(from_stage)` → update viewer tabs with stage visualizations
+- Image load → `pipeline.set_image()` + `pipeline.process(0)` → populate all tabs including Original
+- Tab switching shows cached `pipeline.get_visualization(stage)`
+- Tests: debounce timer fires once for rapid changes, pipeline integration produces StageResults, tabs update
+
+### Step 6 — UI states + status bar
+- Three states: Empty (controls disabled, viewer prompt), Processing (overlay, controls enabled for queuing), Ready (all tabs populated)
+- State transitions: Empty→Processing on image load, Processing→Ready on pipeline complete, Ready→Processing on parameter change
+- Status bar: image dimensions, polygon count, per-stage timing (S0/S1/S2/S3), total time
+- Tests: state transitions, controls enable/disable, status bar content updates
+
+### Step 7 — Integration test + polish
+- End-to-end: load image → adjust parameters → verify output updates across tabs
+- Edge cases: very small images, no polygons (high min_area), algorithm switching mid-session
+- Visual spot-check with a real image
+- Tests: full workflow exercised programmatically

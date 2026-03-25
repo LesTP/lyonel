@@ -138,3 +138,18 @@ Phase review (automated + manual) found 0 must-fix, 3 warnings, 3 informational,
 ### Phase 2 Summary
 
 Implemented `pipeline.py` — 4-stage cached pipeline (segmentation → polygon extraction → color remapping → chroma compression + render). Pipeline class with `set_image()`, `set_parameters()` (per-field cache invalidation via stage annotations), `process()` (with prerequisite auto-run), `get_visualization()`. Parameters dataclass (24 fields across 4 stages). SLIC/Felzenszwalb segmentation, OpenCV contour extraction + Douglas-Peucker simplification, 4 color modes (Full Palette, Two-Color, Three-Color, B&W Values), chroma compression in OKLCH space, QPainter rendering. 45 pipeline tests + `conftest.py` (session-scoped qapp fixture). No architecture drift.
+
+---
+
+## Phase 3: UI
+
+### Step 1: Main window skeleton + image viewer
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Created `widgets.py` with `ImageViewer` — a QTabWidget subclass providing 5 tabs (Original, Segmentation, Polygons, Color, Output), each containing a QLabel. Public API: `set_image(tab_index, QImage)` and `get_image(tab_index) -> QImage | None`, with bounds-checked IndexError on invalid indices.
+
+Created `main.py` with `MainWindow` — QMainWindow subclass. Layout: QToolBar (Open Image, Save Output, Save Params, Load Params), horizontal QSplitter (ImageViewer stretch=3, stub QWidget param panel stretch=1, min-width 280px), QStatusBar. Entry point via `if __name__ == "__main__"`.
+
+Created `test_ui.py` with 13 tests: 7 ImageViewer tests (tab count, tab names, initial None state, set/get round-trip, per-tab independence, invalid index errors) and 6 MainWindow tests (window title, toolbar actions, splitter structure, viewer accessibility, status bar).

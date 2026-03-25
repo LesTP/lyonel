@@ -265,7 +265,7 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 |-------|-------|--------|
 | 1 — Color Science & Palettes | `color_science.py`, `palettes.py` | **Complete** |
 | 2 — Pipeline | `pipeline.py` | **Complete** |
-| 3 — UI | `widgets.py`, `main.py` | Planned |
+| 3 — UI | `widgets.py`, `main.py` | **In progress** |
 
 ---
 
