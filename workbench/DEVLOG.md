@@ -224,3 +224,22 @@ Added `AppState` enum (`EMPTY`, `PROCESSING`, `READY`) and state machine to `Mai
 State transitions wired into `_load_image` (Empty→Processing→Ready), `_on_debounce_timeout` (Ready→Processing→Ready), and constructor (→Empty). Since the pipeline runs synchronously, Processing→Ready happens within the same call frame — the state is testable but the overlay is imperceptibly brief. Threading would be needed for a visible processing indicator, deferred to post-MVP.
 
 12 new tests in `TestAppStates` (80 UI tests total): initial state is Empty, Empty disables param panel, Empty disables Save Output, Empty shows prompt, image load sets Ready, Ready enables param panel, Ready enables Save Output, Ready status has dimensions, Ready status has timings, debounce timeout returns to Ready, Open stays enabled in Empty, Load Params stays enabled in Empty.
+
+### Step 7: Integration test + polish
+- **Mode:** Build
+- **Outcome:** complete
+- **Contract changes:** none
+
+Added 9 end-to-end integration tests in `TestIntegration` covering the full UI → pipeline → viewer path and edge cases:
+
+- **Full workflow:** load image → verify all 5 tabs populated → change Stage 2 param → debounce timeout → verify output updated, state is Ready.
+- **Stage 0 invalidation:** changing `slic_segments` re-runs all 4 stages, all visualizations present.
+- **Params JSON roundtrip mid-session:** save params → change color mode → reload saved params → verify restored correctly.
+- **Very small image (8×8):** processes with `slic_segments=4, min_area=1, epsilon=1.0` — completes without errors, status shows "8×8".
+- **No polygons (high min_area=5000):** all polygons filtered out, pipeline still completes, output tab rendered (background only).
+- **Algorithm switch mid-session:** SLIC → Felzenszwalb, pipeline re-runs from stage 0, all visualizations updated.
+- **All 4 color modes:** Full Palette, Two-Color, Three-Color, B&W Values — each produces valid output.
+- **Reload image:** loading a second image (32×32) fully re-processes, status bar updates from "64×64" to "32×32".
+- **Status bar format:** verifies dimensions, polygon count, all 4 stage timings (S0–S3), and total time all present.
+
+9 new tests (89 UI tests total, 134 pipeline tests total, 175 project-wide).

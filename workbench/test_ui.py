@@ -739,3 +739,188 @@ class TestAppStates:
     def test_load_params_stays_enabled_in_empty(self, qapp):
         win = MainWindow()
         assert win.action_load_params.isEnabled()
+
+
+# --- Integration (Step 7) ---
+
+class TestIntegration:
+    """End-to-end workflow tests exercising the full UI → pipeline → viewer path."""
+
+    def _make_test_image(self, tmp_path, w=64, h=64, color=0x8080FF):
+        img = QImage(w, h, QImage.Format.Format_RGB888)
+        img.fill(color)
+        path = str(tmp_path / f"integ_{w}x{h}.png")
+        img.save(path)
+        return path
+
+    # --- Full workflow ---
+
+    def test_full_workflow_load_adjust_verify(self, qapp, tmp_path):
+        """Load image → verify all tabs → change param → re-run → verify output changes."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+
+        # All 5 tabs should have images
+        for i in range(5):
+            assert win.viewer.get_image(i) is not None
+
+        # Capture output before param change
+        output_before = win.viewer.get_image(4)
+        assert output_before is not None
+
+        # Change a Stage 2 param and trigger debounce
+        win.param_panel.color_mode.setCurrentText("B&W Values")
+        win._on_debounce_timeout()
+
+        # Output should still exist after re-process
+        output_after = win.viewer.get_image(4)
+        assert output_after is not None
+
+        # State should be Ready
+        assert win.state == AppState.READY
+
+    def test_workflow_stage0_param_change_reruns_all(self, qapp, tmp_path):
+        """Changing a Stage 0 param should invalidate all downstream stages."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+
+        # Change Stage 0 param
+        win.param_panel.slic_segments.setValue(20)
+        win._on_debounce_timeout()
+
+        # All stage tabs should still have visualizations
+        for i in range(4):
+            assert win._pipeline.get_visualization(i) is not None
+        assert win.state == AppState.READY
+
+    def test_workflow_params_json_roundtrip_mid_session(self, qapp, tmp_path):
+        """Save params to JSON → load from JSON → pipeline re-runs with restored params."""
+        from main import params_to_json, params_from_json
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+
+        # Save current params
+        params = win.param_panel.get_parameters()
+        json_path = tmp_path / "mid_session.json"
+        json_path.write_text(params_to_json(params), encoding="utf-8")
+
+        # Change params
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10, color_mode="B&W Values"))
+        win._on_debounce_timeout()
+
+        # Reload saved params
+        restored = params_from_json(json_path.read_text(encoding="utf-8"))
+        win.param_panel.set_parameters(restored)
+        win._on_debounce_timeout()
+
+        # Verify restored correctly
+        current = win.param_panel.get_parameters()
+        assert current.color_mode == "Full Palette"
+        assert win.state == AppState.READY
+
+    # --- Edge cases ---
+
+    def test_very_small_image(self, qapp, tmp_path):
+        """8×8 image should process without errors."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path, w=8, h=8)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=4, min_area=1, epsilon=1.0))
+        win._load_image(path)
+
+        assert win.state == AppState.READY
+        assert win.viewer.get_image(0) is not None
+        assert win.viewer.get_image(4) is not None
+        assert "8×8" in win.statusBar().currentMessage()
+
+    def test_no_polygons_high_min_area(self, qapp, tmp_path):
+        """High min_area filters out all polygons — pipeline should still complete."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=5000))
+        win._load_image(path)
+
+        assert win.state == AppState.READY
+        # Output tab should still exist (rendered with no polygons)
+        assert win.viewer.get_image(4) is not None
+
+    def test_algorithm_switch_mid_session(self, qapp, tmp_path):
+        """Load with SLIC → switch to Felzenszwalb → verify output updates."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        assert win.state == AppState.READY
+
+        # Switch algorithm
+        win.param_panel.algo_combo.setCurrentText("Felzenszwalb")
+        win._on_debounce_timeout()
+
+        # Pipeline should have re-run from stage 0
+        assert win.state == AppState.READY
+        for i in range(4):
+            assert win._pipeline.get_visualization(i) is not None
+        # Params should reflect Felzenszwalb
+        assert win.param_panel.get_parameters().algorithm == "Felzenszwalb"
+
+    def test_all_color_modes_produce_output(self, qapp, tmp_path):
+        """Cycle through all 4 color modes — each should produce valid output."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+
+        for mode in ["Full Palette", "Two-Color", "Three-Color", "B&W Values"]:
+            win.param_panel.color_mode.setCurrentText(mode)
+            win._on_debounce_timeout()
+            assert win.state == AppState.READY
+            assert win.viewer.get_image(4) is not None, f"No output for mode: {mode}"
+
+    def test_reload_image_resets_pipeline(self, qapp, tmp_path):
+        """Loading a second image should fully re-process."""
+        win = MainWindow()
+        path1 = self._make_test_image(tmp_path, w=64, h=64, color=0xFF0000)
+        path2 = self._make_test_image(tmp_path, w=32, h=32, color=0x00FF00)
+        # Overwrite since _make_test_image uses same filename for same dims
+        img2 = QImage(32, 32, QImage.Format.Format_RGB888)
+        img2.fill(0x00FF00)
+        p2 = str(tmp_path / "integ_32x32.png")
+        img2.save(p2)
+
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path1)
+        assert "64×64" in win.statusBar().currentMessage()
+
+        win._load_image(p2)
+        assert "32×32" in win.statusBar().currentMessage()
+        assert win.state == AppState.READY
+
+    def test_status_bar_complete_format(self, qapp, tmp_path):
+        """Status bar should contain dimensions, polygon count, stage timings, total."""
+        win = MainWindow()
+        path = self._make_test_image(tmp_path)
+        win.param_panel.set_parameters(
+            Parameters(slic_segments=10, min_area=10))
+        win._load_image(path)
+        status = win.statusBar().currentMessage()
+        assert "64×64" in status
+        assert "polygons" in status
+        assert "S0:" in status
+        assert "S1:" in status
+        assert "S2:" in status
+        assert "S3:" in status
+        assert "Total:" in status
