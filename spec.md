@@ -702,7 +702,9 @@ Named presets can also be represented as fixed `(a, b, c, d)` vectors in cosine 
 
 # Fractal Integration
 
-**Reference implementation:** [joweich/fractals](https://github.com/joweich/fractals) — a Go-based Mandelbrot set renderer with goroutine parallelism, smooth coloring (normalized iteration count), random-sample anti-aliasing, linear sRGB color mixing, and 63 curated zoom locations. Local clone at `../fractals-ref/`.
+**Companion document:** [fractal-resources.md](fractal-resources.md) — catalogues 7 fractal implementation references with applicability analysis, ordered by relevance. Covers escape-time (Mandelbrot/Julia), IFS (Iterated Function Systems), Color Stealing, 3D ray-marched fractals, and dynamical systems.
+
+**Primary reference implementation:** [joweich/fractals](https://github.com/joweich/fractals) — a Go-based Mandelbrot set renderer with goroutine parallelism, smooth coloring (normalized iteration count), random-sample anti-aliasing, linear sRGB color mixing, and 63 curated zoom locations. Local clone at `../fractals-ref/`.
 
 The fractal renderer and the geometric abstraction pipeline connect at three levels — as a source, as a fill style, and as a standalone renderer improved by the project's color science. All three share a common foundation: a Python/numpy Mandelbrot implementation with OKLCH palette coloring.
 
