@@ -700,6 +700,140 @@ Palettes that are adjacent in this table (similar L/C profile) produce coherent-
 
 Named presets can also be represented as fixed `(a, b, c, d)` vectors in cosine palette parameter space (see Perpetual Transformer doc, Generative Palette section). This representation enables smooth, non-banding interpolation between palettes by drifting through parameter space rather than lerping between discrete color stop lists. Each intermediate state in a Feininger → Rothko transition is a valid harmonious palette — never a muddy or incoherent intermediate. The cosine parameter space is the preferred implementation for palette drift in the Transformer applications and worth evaluating as the implementation layer for palette transitions in this app's video mode (Phase 4+).
 
+# Fractal Integration
+
+**Reference implementation:** [joweich/fractals](https://github.com/joweich/fractals) — a Go-based Mandelbrot set renderer with goroutine parallelism, smooth coloring (normalized iteration count), random-sample anti-aliasing, linear sRGB color mixing, and 63 curated zoom locations. Local clone at `../fractals-ref/`.
+
+The fractal renderer and the geometric abstraction pipeline connect at three levels — as a source, as a fill style, and as a standalone renderer improved by the project's color science. All three share a common foundation: a Python/numpy Mandelbrot implementation with OKLCH palette coloring.
+
+## F1. Fractal Source for the Perpetual Transformer
+
+The Perpetual Transformer's Source module interface is "any function that returns a pixel buffer per frame." A Mandelbrot renderer that slowly navigates the complex plane is a natural **programmatic source** — it generates infinitely varied, self-similar, high-contrast imagery that the segmentation → palette → render pipeline transforms.
+
+**Drift-controlled parameters:**
+
+| Parameter | Drift behavior | Visual effect |
+|-----------|---------------|---------------|
+| `x_center`, `y_center` | Slow pan through the complex plane | Source material shifts between boundary regions and interior |
+| `zoom` | Continuous zoom in (the classic Mandelbrot zoom video) | Self-similar structure at every scale; polygon decomposition interacts differently with fine vs. coarse fractal detail |
+| `max_iter` | Increase with zoom (required for detail at deep zooms) | Finer boundary structure, more color bands |
+| `hue_offset` | Rotate the palette mapping | Color character shifts independently of structure |
+| `c` (Julia set) | Drift through Julia parameter space | Radically different fractal shapes from a single algorithm; some `c` values produce connected sets, others produce dust |
+
+**Why this is interesting as source material:** The fractal's self-similar structure creates a distinctive interaction with superpixel segmentation. At low polygon counts, the segmentation captures the large-scale spiral/filament structure. At high polygon counts, it begins to resolve the boundary detail. The polygon decomposition adds a second layer of geometric structure over the fractal's own geometry — each is geometric, but from different mathematical families. The result is unpredictable in a way that real-world video sources are not.
+
+**Julia sets as a second source:** The same escape-time algorithm with a fixed `c` parameter instead of iterating from `z₀ = 0` produces Julia sets. The `c` parameter is a 2D value (real + imaginary); drifting through Julia parameter space produces a continuous family of fractal shapes. Some regions of `c`-space produce connected sets (organic, flowing), others produce Cantor-dust disconnected sets (scattered, pointillist). The drift engine could navigate `c`-space as a two-dimensional drift, producing source material that changes character — connected ↔ disconnected — over time.
+
+**Implementation path:** Python/numpy port of the escape-time algorithm (vectorized over the full pixel grid, not per-pixel iteration). The Go reference uses goroutines for parallelism; the numpy version uses vectorized array operations instead. At 480p with 500 max iterations, a numpy Mandelbrot is ~50–200ms per frame depending on the region — feasible as a non-real-time source for the streaming channel, but likely too slow for 30fps live use without GPU compute (see below).
+
+**GPU acceleration path (future):** The escape-time algorithm is embarrassingly parallel and maps trivially to a fragment shader — each pixel is independent. A GLSL implementation would run at real-time framerates at any resolution. This is a Phase 4+ consideration; the CPU numpy version is sufficient for prototyping and for the streaming channel (which doesn't require real-time).
+
+## F2. Fractal Fill Style in the Workbench
+
+The workbench's ARCHITECTURE.md lists planned fill styles: flat color, gradient, noise-textured (Perlin), stipple, hatching. A **fractal fill** adds a mathematically rich option: each polygon is filled with a slice of a Mandelbrot or Julia set, sampled from the region of the complex plane corresponding to the polygon's bounding box.
+
+**How it works:**
+1. Pipeline Stages 0–2 run as normal (segmentation → polygon extraction → color remapping)
+2. Stage 3 receives polygons with assigned palette colors
+3. For each polygon, map its bounding box to a region of the complex plane
+4. Run the escape-time algorithm within that region
+5. Map iteration counts through the polygon's assigned palette color (the fractal takes on the palette's character)
+6. Clip to the polygon boundary
+
+**Design parameters:**
+- `fractal_zoom` — how much fractal detail is visible within each polygon (low = large-scale structure, high = fine boundary detail)
+- `fractal_type` — Mandelbrot vs. Julia (with `c` parameter)
+- `fractal_contrast` — how much the fractal fill varies from the polygon's base color (0 = flat color, 1 = full fractal)
+- `fractal_alignment` — whether all polygons share the same complex-plane region (coherent fractal visible across the full image) or each polygon gets an independent region (mosaic of fractal fragments)
+
+**Aesthetic character:** At low fractal contrast, this produces subtle texture within each polygon — like the noise-textured Perlin fill but with self-similar structure instead of stochastic noise. At high contrast with coherent alignment, the fractal structure reads through the polygon grid, producing a layered effect: geometric abstraction on top, fractal underneath. At high contrast with independent alignment, each polygon becomes a window into a different fractal view — a mosaic of infinite detail.
+
+**Interaction with palette system:** The fractal fill inherits the polygon's palette color assignment. The escape-time value modulates lightness within the polygon's OKLCH color — high iteration regions are lighter/darker, low iteration regions closer to the base color. This means a Feininger-palette image with fractal fill produces fractals in Feininger's muted blue-ochre character; a Rothko-palette image produces fractals in deep reds and maroons. The palette constrains the fractal's color; the fractal provides the texture.
+
+## F3. OKLCH Palette Fractal Renderer
+
+The `joweich/fractals` reference uses HSL for coloring — hue mapped from escape time, saturation fixed at 1.0, lightness at 0.5 (or lightness-only for grayscale). This produces the classic rainbow Mandelbrot. Replacing HSL with OKLCH and the project's named palette system produces **art-historically-informed fractals**.
+
+**Coloring algorithm:**
+
+The reference implementation maps normalized escape time `t ∈ [0, 1]` to HSL hue. The OKLCH replacement:
+
+1. Compute smooth normalized iteration count `t` (same algorithm as reference: `t = (iterations + 1 - log(log(magnitude)) / log(2)) / max_iter`)
+2. Map `t` through a named palette using one of:
+   - **Cosine palette** — `palette(t) = a + b·cos(2π·(c·t + d))` with the preset's `(a, b, c, d)` vector, evaluated in OKLCH space. Produces smooth, non-banding gradients. This is the preferred method (see Perpetual Transformer doc, Generative Palette section).
+   - **Discrete palette lookup** — sample the named palette's color list, using `t` as an index with OKLCH interpolation between adjacent colors. Simpler but can produce visible banding at low iteration counts.
+3. Apply chroma compression (FR-4) to the result — the same threshold/ratio/ceiling controls work on fractal output
+
+**Named palette character on fractals:**
+
+| Palette | Fractal character |
+|---------|------------------|
+| Feininger | Muted atmospheric blues and ochres; fractal boundaries dissolve into fog |
+| Picasso Blue | Deep monochromatic blues; fractal reads as deep-sea or nocturnal |
+| Midcentury Modern | Warm earth tones; fractal feels like geological cross-section |
+| Van Gogh | High-contrast luminous yellows against deep blues; fractal boundaries glow |
+| Rothko | Deep reds and maroons; fractal becomes volcanic, dense, weighted |
+| Soviet Poster (planned) | High-contrast warm/neutral; fractal reads as propaganda graphic |
+| Woodcut (planned) | Pure B&W; fractal becomes high-contrast print, stark boundary detail |
+
+**Inside-set coloring:** The reference paints the interior (points that never escape) as solid black. With the palette system, the interior can be the palette's darkest color, or the palette's characteristic "anchor" color (Rothko's warm black `#1A1210`, Feininger's deep blue-black `#2C3E50`). This is a small detail but it ties the fractal's aesthetic to the palette's identity.
+
+**Implementation:** Python/numpy port of `runMandelbrot()` (vectorized), `getColorFromMandelbrot()` replaced with OKLCH palette mapping via existing `color_science.py` functions, anti-aliasing via multi-sample averaging in linear sRGB (same approach as reference's `linear.go`, already equivalent to the workbench's sRGB transfer function implementation).
+
+## F4. Common Foundation — Python Mandelbrot Module
+
+All three integration paths share a `mandelbrot.py` module:
+
+```python
+def mandelbrot(
+    width: int, height: int,
+    x_center: float, y_center: float, zoom: float,
+    max_iter: int = 500,
+    samples: int = 1,
+) -> np.ndarray:
+    """Compute escape-time array for a Mandelbrot region.
+    Returns (H×W) float64 array of normalized iteration counts [0, 1].
+    NaN for points inside the set (never escaped)."""
+
+def julia(
+    width: int, height: int,
+    c: complex,
+    x_center: float = 0.0, y_center: float = 0.0, zoom: float = 1.0,
+    max_iter: int = 500,
+    samples: int = 1,
+) -> np.ndarray:
+    """Compute escape-time array for a Julia set with parameter c.
+    Same return format as mandelbrot()."""
+
+def colorize(
+    escape_times: np.ndarray,
+    palette_rgb: np.ndarray,
+    inside_color: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    method: str = "cosine",  # "cosine" | "discrete"
+) -> np.ndarray:
+    """Map escape-time array to RGB image using palette.
+    Returns (H×W×3) float64 [0, 1] RGB array."""
+
+# Curated locations from the reference (subset)
+LOCATIONS: list[dict] = [
+    {"x_center": -0.7463, "y_center": 0.1102, "zoom": 200},
+    {"x_center": -0.7453, "y_center": 0.1127, "zoom": 1538.46},
+    # ... selected interesting locations from fractals-ref/locations.json
+]
+```
+
+**No UI dependencies.** Like `pipeline.py`, `color_science.py`, and `palettes.py`, this module is pure computation — usable standalone, in the workbench, and in the Perpetual Transformer applications.
+
+**Reference cross-links:**
+- Go escape-time implementation: `../fractals-ref/mandelbrot.go` — `runMandelbrot()` (40 lines)
+- Go smooth coloring: `../fractals-ref/mandelbrot.go` — `getColorFromMandelbrot()` (normalized iteration count formula)
+- Go anti-aliasing: `../fractals-ref/main.go` — `getColorForPixel()` (multi-sample averaging)
+- Go linear sRGB mixing: `../fractals-ref/linear.go` — LUT-based sRGB↔linear conversion
+- 63 curated zoom locations: `../fractals-ref/locations.json`
+- OKLCH color science: `workbench/color_science.py` — `srgb_to_oklab()`, `oklab_to_oklch()`, `compress_chroma()`
+- Named palettes: `workbench/palettes.py` — `get_palette()`
+- Cosine palette technique: Inigo Quilez, documented in [perpetual-transformer.md](perpetual-transformer.md) Generative Palette section
+
 # Glossary
 
 | Term | Definition |

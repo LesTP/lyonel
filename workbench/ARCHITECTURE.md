@@ -242,6 +242,10 @@ Revisit if: The workbench grows to support video input or GPU rendering, warrant
 
 - **New palettes** — add entries to `palettes.py`. No pipeline or API changes. Soviet Poster and Woodcut are planned.
 
+- **Fractal fill style** — Stage 3 fill option where each polygon is filled with a slice of a Mandelbrot or Julia set, sampled from the complex-plane region corresponding to the polygon's bounding box. Escape-time values modulate lightness within the polygon's OKLCH palette color. Parameters: `fractal_zoom`, `fractal_type` (Mandelbrot/Julia), `fractal_contrast` (0=flat, 1=full), `fractal_alignment` (coherent vs. independent per polygon). Requires a `mandelbrot.py` computation module (no UI dependencies). See [spec.md Fractal Integration §F2](../spec.md#f2-fractal-fill-style-in-the-workbench) for full design and [../fractals-ref/](https://github.com/joweich/fractals) for Go reference implementation.
+
+- **Fractal source input** — for future video/streaming mode, a Mandelbrot/Julia renderer as a programmatic frame source, with drift-controlled zoom/pan/detail. See [spec.md §F1](../spec.md#f1-fractal-source-for-the-perpetual-transformer).
+
 - **Palette runtime API** — future phases add `register_palette()`, color-science-aware transforms (gamut-bounded in OKLCH), and a palette editor panel. The Perpetual Transformer's cosine palette technique (Inigo Quilez) for continuous generation and drift interpolation would layer onto this API.
 
 - **Batch mode** — call `Pipeline.process()` in a loop over image files. No UI changes for core logic.

@@ -46,6 +46,8 @@ Produces frames of visual material on a continuous basis. Implementations:
 - **Audio-reactive generator** — produces synthetic visual frames driven by audio analysis rather than real-world video; see the music player application below
 - **Programmatic** — any function that returns a pixel buffer per frame
 
+- **Fractal generator** — Mandelbrot or Julia set escape-time renderer producing frames as the view drifts through the complex plane. Drift-controlled `x_center`, `y_center`, `zoom`, `max_iter`, and Julia `c` parameter. Self-similar structure at every scale creates distinctive interactions with the segmentation module. See [spec.md Fractal Integration §F1](spec.md#f1-fractal-source-for-the-perpetual-transformer) for full design notes and [../fractals-ref/](https://github.com/joweich/fractals) for Go reference implementation.
+
 The source module's output is always a pixel buffer at a defined resolution and framerate. Downstream modules are source-agnostic.
 
 ### Segmentation module
